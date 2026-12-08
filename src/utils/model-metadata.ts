@@ -27,10 +27,6 @@ const FIRST_PARTY_PROVIDER_GROUPS: Readonly<Record<string, string>> = {
   'google': 'Google',
   'zai': 'Z.AI',
   'zai-coding-cn': 'Z.AI',
-  'qwen-token-plan': 'Qwen',
-  'qwen-token-plan-cn': 'Qwen',
-  'qwen-token-plan-individual': 'Qwen',
-  'qwen-token-plan-individual-cn': 'Qwen',
   'moonshotai': 'Moonshot',
   'moonshotai-cn': 'Moonshot',
   'kimi-coding': 'Moonshot',
@@ -40,9 +36,6 @@ const FIRST_PARTY_PROVIDER_GROUPS: Readonly<Record<string, string>> = {
   'mistral': 'Mistral',
   'meta': 'Meta',
   'xiaomi': 'Xiaomi',
-  'xiaomi-token-plan-ams': 'Xiaomi',
-  'xiaomi-token-plan-cn': 'Xiaomi',
-  'xiaomi-token-plan-sgp': 'Xiaomi',
   'ant-ling': 'Ant',
 }
 
@@ -136,7 +129,7 @@ export function buildModelMetadataTable(
       const name = cleanDisplayName(model.name ?? '')
       if (name === '')
         continue
-      const group = firstPartyGroup ?? inferModelGroupFromId(model.id) ?? OTHER_MODEL_GROUP
+      const group = inferModelGroupFromId(model.id) ?? firstPartyGroup ?? OTHER_MODEL_GROUP
       const entry: ModelMetadataEntry = { name, group }
       const fullKey = `${providerKey}/${normalized}`
       if (table[fullKey] === undefined)

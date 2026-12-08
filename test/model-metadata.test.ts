@@ -113,5 +113,13 @@ describe('getPiAiModelMetadata', () => {
       name: 'Claude Opus 4.7',
       group: 'Anthropic',
     })
+    expect(lookupModelMetadata(metadata, ['glm-5.3'])).toEqual({
+      name: 'GLM-5.3',
+      group: 'Z.AI',
+    })
+    expect(lookupModelMetadata(metadata, ['deepseek-v4-pro'])).toEqual({
+      name: 'DeepSeek V4 Pro',
+      group: 'DeepSeek',
+    })
   })
 })
