@@ -489,14 +489,14 @@ const MULTIPLIER_TONE_CLASS = {
 };
 function VariantTagChip({ tag }) {
 	return /* @__PURE__ */ jsx("span", {
-		className: "flex-none rounded-[4px] bg-[hsl(var(--tag-hue)_70%_45%/12%)] px-[5px] text-[10px] leading-4 font-medium whitespace-nowrap text-[hsl(var(--tag-hue)_62%_36%)] [body[data-ds-dark-theme]_&]:bg-[hsl(var(--tag-hue)_70%_60%/18%)] [body[data-ds-dark-theme]_&]:text-[hsl(var(--tag-hue)_75%_76%)]",
+		className: "inline-flex h-4 flex-none items-center justify-center rounded-[4px] bg-[hsl(var(--tag-hue)_70%_45%/12%)] px-[5px] text-[10px] leading-none font-medium whitespace-nowrap text-[hsl(var(--tag-hue)_62%_36%)] [body[data-ds-dark-theme]_&]:bg-[hsl(var(--tag-hue)_70%_60%/18%)] [body[data-ds-dark-theme]_&]:text-[hsl(var(--tag-hue)_75%_76%)]",
 		style: { "--tag-hue": tag.hue },
 		children: tag.text
 	});
 }
 function MultiplierChip({ multiplier }) {
 	return /* @__PURE__ */ jsx("span", {
-		className: `flex-none rounded-full border border-solid px-1.5 text-[10px] leading-[15px] whitespace-nowrap tabular-nums ${MULTIPLIER_TONE_CLASS[multiplier.tone]}`,
+		className: `box-border inline-flex h-4 flex-none items-center justify-center rounded-full border border-solid px-1.5 text-[10px] leading-none whitespace-nowrap tabular-nums ${MULTIPLIER_TONE_CLASS[multiplier.tone]}`,
 		children: multiplier.label
 	});
 }
@@ -523,7 +523,7 @@ function VariantRowContent({ modelName, displayName, parsed, multiplier, badge, 
 function TriggerModelContent({ displayName, parsed, multiplier, badge, showLabels = false, showRatio = true }) {
 	const label = displayName ?? parsed.baseName;
 	return /* @__PURE__ */ jsxs("span", {
-		className: "inline-flex max-w-full min-w-0 items-center gap-1 whitespace-nowrap align-baseline",
+		className: "inline-flex max-w-full min-w-0 items-center gap-1 whitespace-nowrap",
 		children: [
 			showLabels && parsed.tags.map((tag, index) => /* @__PURE__ */ jsx(VariantTagChip, { tag }, `${tag.text}-${index}`)),
 			badge !== void 0 && /* @__PURE__ */ jsx(Tag, {
@@ -1239,6 +1239,11 @@ function lookupModelMetadata(table, candidates) {
 		}
 	}
 }
+function formatFallbackModelId(rawId) {
+	const trimmed = rawId.trim();
+	if (trimmed === "") return "";
+	return trimmed.replace(/-+/gu, " ").replace(/\s+/gu, " ").split(" ").map((word) => word === "" ? "" : `${word.charAt(0).toUpperCase()}${word.slice(1)}`).join(" ");
+}
 function resolveModelDisplay({ metadata, candidateIds, parsedName, fallbackId }) {
 	const hit = lookupModelMetadata(metadata, candidateIds);
 	if (hit !== void 0) return {
@@ -1253,7 +1258,7 @@ function resolveModelDisplay({ metadata, candidateIds, parsedName, fallbackId })
 		source: "parsed"
 	};
 	return {
-		displayName: fallbackId,
+		displayName: formatFallbackModelId(fallbackId),
 		group: OTHER_MODEL_GROUP,
 		source: "raw"
 	};
@@ -2063,4 +2068,4 @@ function ModelSelect({ default: useDefaultModel = false, catalog: catalogProp, v
 	});
 }
 //#endregion
-export { BUILTIN_SLIDER_PALETTES, DEFAULT_GRADIENT_COLORS, DEFAULT_LABEL_RECOGNIZERS, DEFAULT_MULTIPLIER_RECOGNIZERS, DEFAULT_SLIDER_CONFIG, EMPTY_CATALOG, MODEL_GROUP_ORDER, ModelSelect, MultiplierChip, OTHER_MODEL_GROUP, ReasoningSlider, TriggerModelContent, VariantRowContent, VariantTagChip, atSeparatorLabelRecognizer, bareMultiplierRecognizer, buildModelMetadataTable, compareModelGroups, getPreferences, indexForRatio, inferModelGroupFromId, keywordMultiplierRecognizer, lookupModelMetadata, mergeCatalogModels, normalizeModelMergeKey, parseModelLabel, parseModelMultiplier, parseMultiplierFromText, parseVariantTags, ratioForIndex, refreshHostModelData, refreshHostModelMetadata, resetPreferences, resolveBadgeText, resolveModelDisplay, resolveSliderConfig, resolveSliderPaletteColors, saveHostDefaultModel, setPreferences, shouldShowTickLabel, subscribePreferences, tagHueFor, updatePreferences, useHostModelMetadata, useHostModelState, useUnifiedModelPreferences };
+export { BUILTIN_SLIDER_PALETTES, DEFAULT_GRADIENT_COLORS, DEFAULT_LABEL_RECOGNIZERS, DEFAULT_MULTIPLIER_RECOGNIZERS, DEFAULT_SLIDER_CONFIG, EMPTY_CATALOG, MODEL_GROUP_ORDER, ModelSelect, MultiplierChip, OTHER_MODEL_GROUP, ReasoningSlider, TriggerModelContent, VariantRowContent, VariantTagChip, atSeparatorLabelRecognizer, bareMultiplierRecognizer, buildModelMetadataTable, compareModelGroups, formatFallbackModelId, getPreferences, indexForRatio, inferModelGroupFromId, keywordMultiplierRecognizer, lookupModelMetadata, mergeCatalogModels, normalizeModelMergeKey, parseModelLabel, parseModelMultiplier, parseMultiplierFromText, parseVariantTags, ratioForIndex, refreshHostModelData, refreshHostModelMetadata, resetPreferences, resolveBadgeText, resolveModelDisplay, resolveSliderConfig, resolveSliderPaletteColors, saveHostDefaultModel, setPreferences, shouldShowTickLabel, subscribePreferences, tagHueFor, updatePreferences, useHostModelMetadata, useHostModelState, useUnifiedModelPreferences };

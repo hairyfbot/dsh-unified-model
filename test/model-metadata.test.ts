@@ -3,6 +3,7 @@ import { getPiAiModelMetadata } from '@/server/model-metadata'
 import {
   buildModelMetadataTable,
   compareModelGroups,
+  formatFallbackModelId,
   lookupModelMetadata,
   OTHER_MODEL_GROUP,
   resolveModelDisplay,
@@ -79,17 +80,18 @@ describe('resolveModelDisplay fallback chain', () => {
     })
   })
 
-  it('falls back to raw id and Others group when neither pi-ai nor parsed name exists', () => {
+  it('falls back to title-cased id and Others group when neither pi-ai nor parsed name exists', () => {
     expect(resolveModelDisplay({
       metadata,
       candidateIds: ['custom-internal-v1'],
       parsedName: '',
       fallbackId: 'custom-internal-v1',
     })).toEqual({
-      displayName: 'custom-internal-v1',
+      displayName: 'Custom Internal V1',
       group: OTHER_MODEL_GROUP,
       source: 'raw',
     })
+    expect(formatFallbackModelId('deepseek-flash')).toBe('Deepseek Flash')
   })
 })
 

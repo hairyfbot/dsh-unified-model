@@ -67,6 +67,7 @@ export type {
 export {
   buildModelMetadataTable,
   compareModelGroups,
+  formatFallbackModelId,
   inferModelGroupFromId,
   lookupModelMetadata,
   MODEL_GROUP_ORDER,

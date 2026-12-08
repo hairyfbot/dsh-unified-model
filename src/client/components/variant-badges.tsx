@@ -11,7 +11,7 @@ const MULTIPLIER_TONE_CLASS: Record<MultiplierTone, string> = {
 export function VariantTagChip({ tag }: { tag: ModelVariantTag }): ReactNode {
   return (
     <span
-      className="flex-none rounded-[4px] bg-[hsl(var(--tag-hue)_70%_45%/12%)] px-[5px] text-[10px] leading-4 font-medium whitespace-nowrap text-[hsl(var(--tag-hue)_62%_36%)] [body[data-ds-dark-theme]_&]:bg-[hsl(var(--tag-hue)_70%_60%/18%)] [body[data-ds-dark-theme]_&]:text-[hsl(var(--tag-hue)_75%_76%)]"
+      className="inline-flex h-4 flex-none items-center justify-center rounded-[4px] bg-[hsl(var(--tag-hue)_70%_45%/12%)] px-[5px] text-[10px] leading-none font-medium whitespace-nowrap text-[hsl(var(--tag-hue)_62%_36%)] [body[data-ds-dark-theme]_&]:bg-[hsl(var(--tag-hue)_70%_60%/18%)] [body[data-ds-dark-theme]_&]:text-[hsl(var(--tag-hue)_75%_76%)]"
       style={{ '--tag-hue': tag.hue } as CSSProperties}
     >
       {tag.text}
@@ -22,7 +22,7 @@ export function VariantTagChip({ tag }: { tag: ModelVariantTag }): ReactNode {
 export function MultiplierChip({ multiplier }: { multiplier: ParsedMultiplier }): ReactNode {
   return (
     <span
-      className={`flex-none rounded-full border border-solid px-1.5 text-[10px] leading-[15px] whitespace-nowrap tabular-nums ${MULTIPLIER_TONE_CLASS[multiplier.tone]}`}
+      className={`box-border inline-flex h-4 flex-none items-center justify-center rounded-full border border-solid px-1.5 text-[10px] leading-none whitespace-nowrap tabular-nums ${MULTIPLIER_TONE_CLASS[multiplier.tone]}`}
     >
       {multiplier.label}
     </span>
@@ -90,7 +90,7 @@ export function TriggerModelContent({
 }): ReactNode {
   const label = displayName ?? parsed.baseName
   return (
-    <span className="inline-flex max-w-full min-w-0 items-center gap-1 whitespace-nowrap align-baseline">
+    <span className="inline-flex max-w-full min-w-0 items-center gap-1 whitespace-nowrap">
       {showLabels && parsed.tags.map((tag, index) => (
         <VariantTagChip key={`${tag.text}-${index}`} tag={tag} />
       ))}

@@ -201,6 +201,18 @@ export function lookupModelMetadata(
   return undefined
 }
 
+export function formatFallbackModelId(rawId: string): string {
+  const trimmed = rawId.trim()
+  if (trimmed === '')
+    return ''
+  return trimmed
+    .replace(/-+/gu, ' ')
+    .replace(/\s+/gu, ' ')
+    .split(' ')
+    .map(word => (word === '' ? '' : `${word.charAt(0).toUpperCase()}${word.slice(1)}`))
+    .join(' ')
+}
+
 export function resolveModelDisplay({
   metadata,
   candidateIds,
@@ -231,7 +243,7 @@ export function resolveModelDisplay({
   }
 
   return {
-    displayName: fallbackId,
+    displayName: formatFallbackModelId(fallbackId),
     group: OTHER_MODEL_GROUP,
     source: 'raw',
   }
