@@ -7,23 +7,8 @@ export type ReasoningSliderEffect
   = | 'auto'
     | 'none'
     | 'flow'
-    | 'particles'
-    | 'heartbeat'
-    | 'matrix'
     | 'gradient'
-export type ReasoningSliderPaletteId = 'auto' | 'mist' | 'frost' | 'rose' | 'violet'
 export type ReasoningSliderTrailLength = 'short' | 'medium' | 'long'
-
-export interface ReasoningSliderPaletteColors {
-  readonly track?: string
-  readonly fill?: string
-  readonly accent?: string
-  readonly thumb?: string
-  readonly thumbBorder?: string
-  readonly tick?: string
-  readonly text?: string
-  readonly effect?: string
-}
 
 export interface ReasoningSliderEffectOptions {
   readonly maxOnly?: boolean
@@ -43,7 +28,6 @@ export interface ReasoningSliderConfig {
   readonly ticks?: boolean | ReasoningSliderTicksMode
   readonly effect?: ReasoningSliderEffect
   readonly effectOptions?: ReasoningSliderEffectOptions
-  readonly palette?: ReasoningSliderPaletteId | ReasoningSliderPaletteColors
   readonly closeOnCommit?: boolean
   readonly keyboardDebounceMs?: number
 }
@@ -65,122 +49,9 @@ export interface ResolvedReasoningSliderConfig {
     readonly gradientColors: readonly string[]
     readonly gradientReverse: boolean
   }
-  readonly paletteId: ReasoningSliderPaletteId
-  readonly customColors: ReasoningSliderPaletteColors
   readonly closeOnCommit: boolean
   readonly keyboardDebounceMs: number
 }
-
-export interface BuiltinPaletteDefinition {
-  readonly id: Exclude<ReasoningSliderPaletteId, 'auto'>
-  readonly labelZh: string
-  readonly labelEn: string
-  readonly light: Required<ReasoningSliderPaletteColors>
-  readonly dark: Required<ReasoningSliderPaletteColors>
-}
-
-export const BUILTIN_SLIDER_PALETTES: readonly BuiltinPaletteDefinition[] = [
-  {
-    id: 'mist',
-    labelZh: '昼雾 · 靛夜',
-    labelEn: 'Mist & Indigo',
-    light: {
-      track: '#e4e8f2',
-      fill: '#4c6ef5',
-      accent: '#3b5bdb',
-      thumb: '#ffffff',
-      thumbBorder: 'rgba(59, 91, 219, 0.45)',
-      tick: 'rgba(59, 91, 219, 0.35)',
-      text: '#3b5bdb',
-      effect: 'rgba(92, 124, 250, 0.72)',
-    },
-    dark: {
-      track: '#252b3b',
-      fill: '#748ffc',
-      accent: '#91a7ff',
-      thumb: '#eef2ff',
-      thumbBorder: 'rgba(145, 167, 255, 0.55)',
-      tick: 'rgba(145, 167, 255, 0.4)',
-      text: '#bac8ff',
-      effect: 'rgba(145, 167, 255, 0.85)',
-    },
-  },
-  {
-    id: 'frost',
-    labelZh: '冷晨',
-    labelEn: 'Cold Dawn',
-    light: {
-      track: '#e2eff2',
-      fill: '#0ca678',
-      accent: '#099268',
-      thumb: '#ffffff',
-      thumbBorder: 'rgba(12, 166, 120, 0.45)',
-      tick: 'rgba(12, 166, 120, 0.35)',
-      text: '#087f5b',
-      effect: 'rgba(32, 201, 151, 0.72)',
-    },
-    dark: {
-      track: '#1b2e2c',
-      fill: '#38d9a9',
-      accent: '#63e6be',
-      thumb: '#e6fcf5',
-      thumbBorder: 'rgba(99, 230, 190, 0.5)',
-      tick: 'rgba(99, 230, 190, 0.38)',
-      text: '#96f2d7',
-      effect: 'rgba(99, 230, 190, 0.85)',
-    },
-  },
-  {
-    id: 'rose',
-    labelZh: '暮玫瑰',
-    labelEn: 'Dusk Rose',
-    light: {
-      track: '#f5e4ea',
-      fill: '#e64980',
-      accent: '#d6336c',
-      thumb: '#ffffff',
-      thumbBorder: 'rgba(214, 51, 108, 0.45)',
-      tick: 'rgba(214, 51, 108, 0.34)',
-      text: '#c2255c',
-      effect: 'rgba(240, 101, 149, 0.76)',
-    },
-    dark: {
-      track: '#352029',
-      fill: '#f783ac',
-      accent: '#faa2c1',
-      thumb: '#fff0f6',
-      thumbBorder: 'rgba(250, 162, 193, 0.5)',
-      tick: 'rgba(250, 162, 193, 0.4)',
-      text: '#fcc2d7',
-      effect: 'rgba(250, 162, 193, 0.86)',
-    },
-  },
-  {
-    id: 'violet',
-    labelZh: '暮紫',
-    labelEn: 'Twilight Violet',
-    light: {
-      track: '#ece5f7',
-      fill: '#7950f2',
-      accent: '#6741d9',
-      thumb: '#ffffff',
-      thumbBorder: 'rgba(103, 65, 217, 0.45)',
-      tick: 'rgba(103, 65, 217, 0.35)',
-      text: '#5f3dc4',
-      effect: 'rgba(151, 117, 250, 0.78)',
-    },
-    dark: {
-      track: '#292138',
-      fill: '#9775fa',
-      accent: '#b197fc',
-      thumb: '#f3f0ff',
-      thumbBorder: 'rgba(177, 151, 252, 0.52)',
-      tick: 'rgba(177, 151, 252, 0.4)',
-      text: '#d0bfff',
-      effect: 'rgba(177, 151, 252, 0.86)',
-    },
-  },
-]
 
 export const DEFAULT_GRADIENT_COLORS: readonly string[] = ['#4c6ef5', '#9775fa', '#f06595']
 
@@ -189,8 +60,7 @@ const DRAG_MODES: readonly ReasoningSliderDragMode[] = ['step', 'smooth']
 const THUMB_SHAPES: readonly ReasoningSliderThumbShape[] = ['rounded', 'circle']
 const THUMB_SIZES: readonly ReasoningSliderThumbSize[] = ['standard', 'large']
 const TICKS_MODES: readonly ReasoningSliderTicksMode[] = ['auto', 'always', 'ends', 'off']
-const EFFECTS: readonly ReasoningSliderEffect[] = ['auto', 'none', 'flow', 'particles', 'heartbeat', 'matrix', 'gradient']
-const PALETTE_IDS: readonly ReasoningSliderPaletteId[] = ['auto', 'mist', 'frost', 'rose', 'violet']
+const EFFECTS: readonly ReasoningSliderEffect[] = ['auto', 'none', 'flow', 'gradient']
 const TRAIL_LENGTHS: readonly ReasoningSliderTrailLength[] = ['short', 'medium', 'long']
 
 export const DEFAULT_SLIDER_CONFIG: ReasoningSliderConfig = {
@@ -209,7 +79,6 @@ export const DEFAULT_SLIDER_CONFIG: ReasoningSliderConfig = {
     gradientColors: [],
     gradientReverse: false,
   },
-  palette: 'auto',
   closeOnCommit: false,
   keyboardDebounceMs: 200,
 }
@@ -241,18 +110,6 @@ function sanitizeColor(value: unknown): string | undefined {
   return trimmed
 }
 
-function normalizeColors(input: ReasoningSliderPaletteColors | undefined): ReasoningSliderPaletteColors {
-  if (input === undefined)
-    return {}
-  const out: Record<string, string> = {}
-  for (const key of ['track', 'fill', 'accent', 'thumb', 'thumbBorder', 'tick', 'text', 'effect'] as const) {
-    const clean = sanitizeColor(input[key])
-    if (clean !== undefined)
-      out[key] = clean
-  }
-  return out
-}
-
 export function resolveSliderConfig(
   input: boolean | ReasoningSliderConfig | undefined,
   base: ReasoningSliderConfig = DEFAULT_SLIDER_CONFIG,
@@ -270,7 +127,7 @@ export function resolveSliderConfig(
   const ticks = normalizeTicks(overrides.ticks, baseTicks)
   const rawEffect = pickOne(overrides.effect ?? base.effect, EFFECTS, 'auto')
   const effect: Exclude<ReasoningSliderEffect, 'auto'> = rawEffect === 'auto'
-    ? (variant === 'pill' ? 'particles' : 'none')
+    ? (variant === 'pill' ? 'flow' : 'none')
     : rawEffect
 
   const baseFx = base.effectOptions ?? {}
@@ -279,14 +136,6 @@ export function resolveSliderConfig(
     .map(color => sanitizeColor(color))
     .filter((color): color is string => color !== undefined)
     .slice(0, 6)
-
-  const paletteSource = overrides.palette ?? base.palette ?? 'auto'
-  const paletteId: ReasoningSliderPaletteId = typeof paletteSource === 'string'
-    ? pickOne(paletteSource, PALETTE_IDS, 'auto')
-    : 'auto'
-  const customColors = typeof paletteSource === 'object' && paletteSource !== null
-    ? normalizeColors(paletteSource)
-    : {}
 
   const rawDebounce = overrides.keyboardDebounceMs ?? base.keyboardDebounceMs ?? 200
   const keyboardDebounceMs = typeof rawDebounce === 'number' && Number.isFinite(rawDebounce) && rawDebounce >= 0
@@ -310,24 +159,8 @@ export function resolveSliderConfig(
       gradientColors,
       gradientReverse: overrideFx.gradientReverse ?? baseFx.gradientReverse ?? false,
     },
-    paletteId,
-    customColors,
     closeOnCommit: overrides.closeOnCommit ?? base.closeOnCommit ?? false,
     keyboardDebounceMs,
-  }
-}
-
-export function resolveSliderPaletteColors(
-  config: Pick<ResolvedReasoningSliderConfig, 'paletteId' | 'customColors'>,
-  dark: boolean,
-): ReasoningSliderPaletteColors {
-  const builtin = config.paletteId === 'auto'
-    ? undefined
-    : BUILTIN_SLIDER_PALETTES.find(item => item.id === config.paletteId)
-  const preset = builtin ? (dark ? builtin.dark : builtin.light) : {}
-  return {
-    ...preset,
-    ...config.customColors,
   }
 }
 

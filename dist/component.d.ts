@@ -161,19 +161,8 @@ type ReasoningSliderDragMode = 'step' | 'smooth';
 type ReasoningSliderThumbShape = 'rounded' | 'circle';
 type ReasoningSliderThumbSize = 'standard' | 'large';
 type ReasoningSliderTicksMode = 'auto' | 'always' | 'ends' | 'off';
-type ReasoningSliderEffect = 'auto' | 'none' | 'flow' | 'particles' | 'heartbeat' | 'matrix' | 'gradient';
-type ReasoningSliderPaletteId = 'auto' | 'mist' | 'frost' | 'rose' | 'violet';
+type ReasoningSliderEffect = 'auto' | 'none' | 'flow' | 'gradient';
 type ReasoningSliderTrailLength = 'short' | 'medium' | 'long';
-interface ReasoningSliderPaletteColors {
-  readonly track?: string;
-  readonly fill?: string;
-  readonly accent?: string;
-  readonly thumb?: string;
-  readonly thumbBorder?: string;
-  readonly tick?: string;
-  readonly text?: string;
-  readonly effect?: string;
-}
 interface ReasoningSliderEffectOptions {
   readonly maxOnly?: boolean;
   readonly speed?: number;
@@ -191,7 +180,6 @@ interface ReasoningSliderConfig {
   readonly ticks?: boolean | ReasoningSliderTicksMode;
   readonly effect?: ReasoningSliderEffect;
   readonly effectOptions?: ReasoningSliderEffectOptions;
-  readonly palette?: ReasoningSliderPaletteId | ReasoningSliderPaletteColors;
   readonly closeOnCommit?: boolean;
   readonly keyboardDebounceMs?: number;
 }
@@ -212,23 +200,12 @@ interface ResolvedReasoningSliderConfig {
     readonly gradientColors: readonly string[];
     readonly gradientReverse: boolean;
   };
-  readonly paletteId: ReasoningSliderPaletteId;
-  readonly customColors: ReasoningSliderPaletteColors;
   readonly closeOnCommit: boolean;
   readonly keyboardDebounceMs: number;
 }
-interface BuiltinPaletteDefinition {
-  readonly id: Exclude<ReasoningSliderPaletteId, 'auto'>;
-  readonly labelZh: string;
-  readonly labelEn: string;
-  readonly light: Required<ReasoningSliderPaletteColors>;
-  readonly dark: Required<ReasoningSliderPaletteColors>;
-}
-declare const BUILTIN_SLIDER_PALETTES: readonly BuiltinPaletteDefinition[];
 declare const DEFAULT_GRADIENT_COLORS: readonly string[];
 declare const DEFAULT_SLIDER_CONFIG: ReasoningSliderConfig;
 declare function resolveSliderConfig(input: boolean | ReasoningSliderConfig | undefined, base?: ReasoningSliderConfig): ResolvedReasoningSliderConfig;
-declare function resolveSliderPaletteColors(config: Pick<ResolvedReasoningSliderConfig, 'paletteId' | 'customColors'>, dark: boolean): ReasoningSliderPaletteColors;
 declare function ratioForIndex(index: number, count: number): number;
 declare function indexForRatio(ratio: number, count: number): number;
 declare function shouldShowTickLabel(mode: ReasoningSliderTicksMode, index: number, count: number, activeIndex: number): boolean;
@@ -320,4 +297,4 @@ declare function resetPreferences(): void;
 declare function subscribePreferences(listener: () => void): () => void;
 declare function useUnifiedModelPreferences(): UnifiedModelPreferences;
 //#endregion
-export { BUILTIN_SLIDER_PALETTES, type BuiltinModelSourceItem, type BuiltinPaletteDefinition, type CatalogModelLike, type CatalogProviderLike, DEFAULT_GRADIENT_COLORS, DEFAULT_LABEL_RECOGNIZERS, DEFAULT_MULTIPLIER_RECOGNIZERS, DEFAULT_SLIDER_CONFIG, EMPTY_CATALOG, MODEL_GROUP_ORDER, type MergeCatalogModelsOptions, type MergedModelGroup, type MergedProviderGroup, type ModelBadgeLike, type ModelCatalogFailureLike, type ModelCatalogLike, type ModelLabelRecognizer, type ModelMetadataEntry, type ModelMetadataTable, type ModelReasoningEffortLike, type ModelReasoningLike, ModelSelect, type ModelSelectProps, type ModelSelectionValue, type ModelVariantEntry, type ModelVariantTag, MultiplierChip, type MultiplierRecognizer, type MultiplierSource, type MultiplierTone, OTHER_MODEL_GROUP, type ParsedModelLabel, type ParsedMultiplier, type ProviderModelOf, ReasoningSlider, type ReasoningSliderConfig, type ReasoningSliderDragMode, type ReasoningSliderEffect, type ReasoningSliderEffectOptions, type ReasoningSliderOption, type ReasoningSliderPaletteColors, type ReasoningSliderPaletteId, type ReasoningSliderThumbShape, type ReasoningSliderThumbSize, type ReasoningSliderTicksMode, type ReasoningSliderTrailLength, type ReasoningSliderVariant, type ResolvedModelDisplay, type ResolvedReasoningSliderConfig, TriggerModelContent, type UnifiedModelPreferences, VariantRowContent, VariantTagChip, atSeparatorLabelRecognizer, bareMultiplierRecognizer, buildModelMetadataTable, compareModelGroups, formatFallbackModelId, getPreferences, indexForRatio, inferModelGroupFromId, keywordMultiplierRecognizer, lookupModelMetadata, mergeCatalogModels, normalizeModelMergeKey, parseModelLabel, parseModelMultiplier, parseMultiplierFromText, parseVariantTags, ratioForIndex, refreshHostModelData, refreshHostModelMetadata, resetPreferences, resolveBadgeText, resolveModelDisplay, resolveSliderConfig, resolveSliderPaletteColors, saveHostDefaultModel, setPreferences, shouldShowTickLabel, subscribePreferences, tagHueFor, updatePreferences, useHostModelMetadata, useHostModelState, useUnifiedModelPreferences };
+export { type BuiltinModelSourceItem, type CatalogModelLike, type CatalogProviderLike, DEFAULT_GRADIENT_COLORS, DEFAULT_LABEL_RECOGNIZERS, DEFAULT_MULTIPLIER_RECOGNIZERS, DEFAULT_SLIDER_CONFIG, EMPTY_CATALOG, MODEL_GROUP_ORDER, type MergeCatalogModelsOptions, type MergedModelGroup, type MergedProviderGroup, type ModelBadgeLike, type ModelCatalogFailureLike, type ModelCatalogLike, type ModelLabelRecognizer, type ModelMetadataEntry, type ModelMetadataTable, type ModelReasoningEffortLike, type ModelReasoningLike, ModelSelect, type ModelSelectProps, type ModelSelectionValue, type ModelVariantEntry, type ModelVariantTag, MultiplierChip, type MultiplierRecognizer, type MultiplierSource, type MultiplierTone, OTHER_MODEL_GROUP, type ParsedModelLabel, type ParsedMultiplier, type ProviderModelOf, ReasoningSlider, type ReasoningSliderConfig, type ReasoningSliderDragMode, type ReasoningSliderEffect, type ReasoningSliderEffectOptions, type ReasoningSliderOption, type ReasoningSliderThumbShape, type ReasoningSliderThumbSize, type ReasoningSliderTicksMode, type ReasoningSliderTrailLength, type ReasoningSliderVariant, type ResolvedModelDisplay, type ResolvedReasoningSliderConfig, TriggerModelContent, type UnifiedModelPreferences, VariantRowContent, VariantTagChip, atSeparatorLabelRecognizer, bareMultiplierRecognizer, buildModelMetadataTable, compareModelGroups, formatFallbackModelId, getPreferences, indexForRatio, inferModelGroupFromId, keywordMultiplierRecognizer, lookupModelMetadata, mergeCatalogModels, normalizeModelMergeKey, parseModelLabel, parseModelMultiplier, parseMultiplierFromText, parseVariantTags, ratioForIndex, refreshHostModelData, refreshHostModelMetadata, resetPreferences, resolveBadgeText, resolveModelDisplay, resolveSliderConfig, saveHostDefaultModel, setPreferences, shouldShowTickLabel, subscribePreferences, tagHueFor, updatePreferences, useHostModelMetadata, useHostModelState, useUnifiedModelPreferences };

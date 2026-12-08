@@ -9,7 +9,7 @@
 - **通用标签与倍率解析**：有序识别器纯函数层，自动解析 `model @ [标签][标签] 分组名` 与 `分组倍率 0.5x` / 裸 `1.5x`（`< 1` 低价绿、`= 1` 中性灰、`> 1` 警示橙），不内置供应商白名单，识别失败自动回退原始名称。
 - **精炼触发器展示**：按钮排版为 `[标签胶囊（showLabels，默认关闭）] 友好模型名 [倍率胶囊（showRatio，默认开启）] 推理等级`，省去冗长分组名。
 - **开箱即用 `default` 模式**：支持受控模式，也支持 `<ModelSelect default />` 直接读写 DSH 宿主全局默认模型与目录。
-- **可选思考强度滑条**：`reasoningSlider` 默认关闭，支持 `compact` / `block` / `pill` 三套外观、圆/圆角方拇指、逐档/平滑拖动、刻度标签、5 种动效与昼夜主题色板。
+- **可选思考强度滑条**：`reasoningSlider` 默认关闭，支持 `compact` / `block` / `pill` 三套外观、圆/圆角方拇指、逐档/平滑拖动、刻度标签与流光/渐变两种动效，自动跟随 DSH 昼夜主题。
 - **可选主对话输入栏接管**：内置「设置 → 模型选择器」分区，默认不接管官方输入栏，开启开关后以低优先级平滑替换 `conversation.input.model`。
 
 ## 安装与集成
@@ -74,8 +74,7 @@ export function StyledModelPicker({ value, onSelect }) {
         thumbShape: 'circle',
         thumbSize: 'standard',
         ticks: 'auto',
-        effect: 'particles',
-        palette: 'mist',
+        effect: 'flow',
         closeOnCommit: false,
       }}
     />
@@ -94,7 +93,7 @@ export function StyledModelPicker({ value, onSelect }) {
 | `showLabels` | `boolean` | `false` | 是否在触发器左侧显示方括号标签胶囊（下拉分组列表始终显示） |
 | `showRatio` | `boolean` | `true` | 是否在触发器与分组行显示倍率胶囊 |
 | `modelMetadata` | `ModelMetadataTable` | 自动从宿主 `/api/unified-model/metadata` 加载 | 自定义模型显示名称与分组元数据表（默认来自 `@earendil-works/pi-ai`） |
-| `reasoningSlider` | `boolean \| ReasoningSliderConfig` | `false` | 是否启用内联思考强度滑条及外观/动效/配色配置 |
+| `reasoningSlider` | `boolean \| ReasoningSliderConfig` | `false` | 是否启用内联思考强度滑条及外观/动效配置 |
 | `triggerVariant` | `'button' \| 'composer'` | `'button'` | 触发按钮样式形态 |
 | `labelRecognizers` | `readonly ModelLabelRecognizer[]` | 默认有序识别器 | 自定义标签识别器链 |
 | `multiplierRecognizers` | `readonly MultiplierRecognizer[]` | 默认有序识别器 | 自定义倍率识别器链 |

@@ -81,23 +81,18 @@ export type {
   ResolvedModelDisplay,
 } from '@/utils/model-metadata'
 export {
-  BUILTIN_SLIDER_PALETTES,
   DEFAULT_GRADIENT_COLORS,
   DEFAULT_SLIDER_CONFIG,
   indexForRatio,
   ratioForIndex,
   resolveSliderConfig,
-  resolveSliderPaletteColors,
   shouldShowTickLabel,
 } from '@/utils/slider-config'
 export type {
-  BuiltinPaletteDefinition,
   ReasoningSliderConfig,
   ReasoningSliderDragMode,
   ReasoningSliderEffect,
   ReasoningSliderEffectOptions,
-  ReasoningSliderPaletteColors,
-  ReasoningSliderPaletteId,
   ReasoningSliderThumbShape,
   ReasoningSliderThumbSize,
   ReasoningSliderTicksMode,

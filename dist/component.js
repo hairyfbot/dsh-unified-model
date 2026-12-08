@@ -3,108 +3,6 @@ import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useSta
 import { createPortal } from "react-dom";
 import { Fragment, jsx, jsxs } from "react/jsx-runtime";
 //#region src/utils/slider-config.ts
-const BUILTIN_SLIDER_PALETTES = [
-	{
-		id: "mist",
-		labelZh: "昼雾 · 靛夜",
-		labelEn: "Mist & Indigo",
-		light: {
-			track: "#e4e8f2",
-			fill: "#4c6ef5",
-			accent: "#3b5bdb",
-			thumb: "#ffffff",
-			thumbBorder: "rgba(59, 91, 219, 0.45)",
-			tick: "rgba(59, 91, 219, 0.35)",
-			text: "#3b5bdb",
-			effect: "rgba(92, 124, 250, 0.72)"
-		},
-		dark: {
-			track: "#252b3b",
-			fill: "#748ffc",
-			accent: "#91a7ff",
-			thumb: "#eef2ff",
-			thumbBorder: "rgba(145, 167, 255, 0.55)",
-			tick: "rgba(145, 167, 255, 0.4)",
-			text: "#bac8ff",
-			effect: "rgba(145, 167, 255, 0.85)"
-		}
-	},
-	{
-		id: "frost",
-		labelZh: "冷晨",
-		labelEn: "Cold Dawn",
-		light: {
-			track: "#e2eff2",
-			fill: "#0ca678",
-			accent: "#099268",
-			thumb: "#ffffff",
-			thumbBorder: "rgba(12, 166, 120, 0.45)",
-			tick: "rgba(12, 166, 120, 0.35)",
-			text: "#087f5b",
-			effect: "rgba(32, 201, 151, 0.72)"
-		},
-		dark: {
-			track: "#1b2e2c",
-			fill: "#38d9a9",
-			accent: "#63e6be",
-			thumb: "#e6fcf5",
-			thumbBorder: "rgba(99, 230, 190, 0.5)",
-			tick: "rgba(99, 230, 190, 0.38)",
-			text: "#96f2d7",
-			effect: "rgba(99, 230, 190, 0.85)"
-		}
-	},
-	{
-		id: "rose",
-		labelZh: "暮玫瑰",
-		labelEn: "Dusk Rose",
-		light: {
-			track: "#f5e4ea",
-			fill: "#e64980",
-			accent: "#d6336c",
-			thumb: "#ffffff",
-			thumbBorder: "rgba(214, 51, 108, 0.45)",
-			tick: "rgba(214, 51, 108, 0.34)",
-			text: "#c2255c",
-			effect: "rgba(240, 101, 149, 0.76)"
-		},
-		dark: {
-			track: "#352029",
-			fill: "#f783ac",
-			accent: "#faa2c1",
-			thumb: "#fff0f6",
-			thumbBorder: "rgba(250, 162, 193, 0.5)",
-			tick: "rgba(250, 162, 193, 0.4)",
-			text: "#fcc2d7",
-			effect: "rgba(250, 162, 193, 0.86)"
-		}
-	},
-	{
-		id: "violet",
-		labelZh: "暮紫",
-		labelEn: "Twilight Violet",
-		light: {
-			track: "#ece5f7",
-			fill: "#7950f2",
-			accent: "#6741d9",
-			thumb: "#ffffff",
-			thumbBorder: "rgba(103, 65, 217, 0.45)",
-			tick: "rgba(103, 65, 217, 0.35)",
-			text: "#5f3dc4",
-			effect: "rgba(151, 117, 250, 0.78)"
-		},
-		dark: {
-			track: "#292138",
-			fill: "#9775fa",
-			accent: "#b197fc",
-			thumb: "#f3f0ff",
-			thumbBorder: "rgba(177, 151, 252, 0.52)",
-			tick: "rgba(177, 151, 252, 0.4)",
-			text: "#d0bfff",
-			effect: "rgba(177, 151, 252, 0.86)"
-		}
-	}
-];
 const DEFAULT_GRADIENT_COLORS = [
 	"#4c6ef5",
 	"#9775fa",
@@ -128,17 +26,7 @@ const EFFECTS = [
 	"auto",
 	"none",
 	"flow",
-	"particles",
-	"heartbeat",
-	"matrix",
 	"gradient"
-];
-const PALETTE_IDS = [
-	"auto",
-	"mist",
-	"frost",
-	"rose",
-	"violet"
 ];
 const TRAIL_LENGTHS = [
 	"short",
@@ -161,7 +49,6 @@ const DEFAULT_SLIDER_CONFIG = {
 		gradientColors: [],
 		gradientReverse: false
 	},
-	palette: "auto",
 	closeOnCommit: false,
 	keyboardDebounceMs: 200
 };
@@ -183,24 +70,6 @@ function sanitizeColor(value) {
 	if (trimmed === "" || trimmed.length > 64 || /[;{}()<>]/.test(trimmed.replace(/rgba?\([^)]+\)|hsla?\([^)]+\)|var\([^)]+\)/gu, ""))) return void 0;
 	return trimmed;
 }
-function normalizeColors(input) {
-	if (input === void 0) return {};
-	const out = {};
-	for (const key of [
-		"track",
-		"fill",
-		"accent",
-		"thumb",
-		"thumbBorder",
-		"tick",
-		"text",
-		"effect"
-	]) {
-		const clean = sanitizeColor(input[key]);
-		if (clean !== void 0) out[key] = clean;
-	}
-	return out;
-}
 function resolveSliderConfig(input, base = DEFAULT_SLIDER_CONFIG) {
 	const enabled = typeof input === "boolean" ? input : input?.enabled ?? (input !== void 0 ? true : Boolean(base.enabled));
 	const overrides = typeof input === "object" && input !== null ? input : {};
@@ -211,13 +80,10 @@ function resolveSliderConfig(input, base = DEFAULT_SLIDER_CONFIG) {
 	const baseTicks = normalizeTicks(base.ticks, "auto");
 	const ticks = normalizeTicks(overrides.ticks, baseTicks);
 	const rawEffect = pickOne(overrides.effect ?? base.effect, EFFECTS, "auto");
-	const effect = rawEffect === "auto" ? variant === "pill" ? "particles" : "none" : rawEffect;
+	const effect = rawEffect === "auto" ? variant === "pill" ? "flow" : "none" : rawEffect;
 	const baseFx = base.effectOptions ?? {};
 	const overrideFx = overrides.effectOptions ?? {};
 	const gradientColors = (overrideFx.gradientColors ?? baseFx.gradientColors ?? []).map((color) => sanitizeColor(color)).filter((color) => color !== void 0).slice(0, 6);
-	const paletteSource = overrides.palette ?? base.palette ?? "auto";
-	const paletteId = typeof paletteSource === "string" ? pickOne(paletteSource, PALETTE_IDS, "auto") : "auto";
-	const customColors = typeof paletteSource === "object" && paletteSource !== null ? normalizeColors(paletteSource) : {};
 	const rawDebounce = overrides.keyboardDebounceMs ?? base.keyboardDebounceMs ?? 200;
 	const keyboardDebounceMs = typeof rawDebounce === "number" && Number.isFinite(rawDebounce) && rawDebounce >= 0 ? Math.min(2e3, Math.round(rawDebounce)) : 200;
 	return {
@@ -237,17 +103,8 @@ function resolveSliderConfig(input, base = DEFAULT_SLIDER_CONFIG) {
 			gradientColors,
 			gradientReverse: overrideFx.gradientReverse ?? baseFx.gradientReverse ?? false
 		},
-		paletteId,
-		customColors,
 		closeOnCommit: overrides.closeOnCommit ?? base.closeOnCommit ?? false,
 		keyboardDebounceMs
-	};
-}
-function resolveSliderPaletteColors(config, dark) {
-	const builtin = config.paletteId === "auto" ? void 0 : BUILTIN_SLIDER_PALETTES.find((item) => item.id === config.paletteId);
-	return {
-		...builtin ? dark ? builtin.dark : builtin.light : {},
-		...config.customColors
 	};
 }
 function ratioForIndex(index, count) {
@@ -267,27 +124,7 @@ function shouldShowTickLabel(mode, index, count, activeIndex) {
 }
 //#endregion
 //#region src/client/components/reasoning-slider.tsx
-function useIsDarkTheme() {
-	const [dark, setDark] = useState(() => typeof document !== "undefined" && document.body.hasAttribute("data-ds-dark-theme"));
-	useEffect(() => {
-		if (typeof document === "undefined" || typeof MutationObserver === "undefined") return;
-		const update = () => {
-			setDark(document.body.hasAttribute("data-ds-dark-theme"));
-		};
-		update();
-		const observer = new MutationObserver(update);
-		observer.observe(document.body, {
-			attributes: true,
-			attributeFilter: ["data-ds-dark-theme"]
-		});
-		return () => {
-			observer.disconnect();
-		};
-	}, []);
-	return dark;
-}
 function ReasoningSlider({ label, options, value, disabled = false, config, onCommit }) {
-	const dark = useIsDarkTheme();
 	const count = options.length;
 	const committedIndex = Math.max(0, options.findIndex((option) => option.effort === value));
 	const [dragging, setDragging] = useState(false);
@@ -306,22 +143,19 @@ function ReasoningSlider({ label, options, value, disabled = false, config, onCo
 	const activeIndex = dragging ? config.dragMode === "step" && dragRatio !== null ? indexForRatio(dragRatio, count) : committedIndex : pendingIndex ?? committedIndex;
 	const visualRatio = dragging && dragRatio !== null ? config.dragMode === "smooth" ? dragRatio : ratioForIndex(indexForRatio(dragRatio, count), count) : ratioForIndex(activeIndex, count);
 	const displayOption = options[activeIndex] ?? options[committedIndex] ?? options[0];
-	const palette = resolveSliderPaletteColors(config, dark);
 	const isMaxLevel = activeIndex === count - 1 && count > 1;
 	const effectActive = config.effect !== "none" && (!config.effectOptions.maxOnly || isMaxLevel) && visualRatio > 0;
 	const speedDuration = (baseSeconds) => `${(baseSeconds / config.effectOptions.speed).toFixed(2)}s`;
 	const gradientStops = config.effectOptions.gradientColors.length >= 2 ? config.effectOptions.gradientColors : DEFAULT_GRADIENT_COLORS;
 	const trailTransition = dragging && config.dragMode === "smooth" ? "none" : config.effectOptions.trail ? config.effectOptions.trailLength === "long" ? "320ms cubic-bezier(0.22, 1, 0.36, 1)" : config.effectOptions.trailLength === "short" ? "110ms ease-out" : "200ms cubic-bezier(0.22, 1, 0.36, 1)" : "none";
 	const styleVars = {
-		"--dsh-um-track": palette.track ?? "var(--dsw-alias-border-l2)",
-		"--dsh-um-fill": palette.fill ?? "var(--dsw-alias-state-business-primary)",
-		"--dsh-um-accent": palette.accent ?? palette.fill ?? "var(--dsw-alias-state-business-primary)",
-		"--dsh-um-thumb": palette.thumb ?? "var(--dsw-alias-bg-layer-1)",
-		"--dsh-um-thumb-border": palette.thumbBorder ?? "var(--dsw-alias-border-l4)",
-		"--dsh-um-tick": palette.tick ?? "var(--dsw-alias-label-tertiary)",
-		"--dsh-um-text": palette.text ?? "var(--dsw-alias-label-tertiary)",
-		"--dsh-um-effect": palette.effect ?? "rgba(255, 255, 255, 0.65)",
-		"--dsh-um-fx-duration": speedDuration(config.effect === "heartbeat" ? 1.5 : config.effect === "matrix" ? 1.3 : config.effect === "gradient" ? 3 : 2.2)
+		"--dsh-um-track": "var(--dsw-alias-border-l2)",
+		"--dsh-um-fill": "var(--dsw-alias-state-business-primary)",
+		"--dsh-um-thumb": "var(--dsw-alias-bg-layer-1)",
+		"--dsh-um-thumb-border": "var(--dsw-alias-border-l4)",
+		"--dsh-um-tick": "var(--dsw-alias-label-tertiary)",
+		"--dsh-um-effect": "rgba(255, 255, 255, 0.65)",
+		"--dsh-um-fx-duration": speedDuration(config.effect === "gradient" ? 3 : 2.2)
 	};
 	const commitIndex = (nextIndex) => {
 		const clamped = Math.min(count - 1, Math.max(0, nextIndex));
@@ -397,7 +231,7 @@ function ReasoningSlider({ label, options, value, disabled = false, config, onCo
 		borderColor: "var(--dsh-um-thumb-border)",
 		transition: trailTransition === "none" ? "none" : `left ${trailTransition}`
 	};
-	const effectOverlayClass = !effectActive || config.effect === "gradient" ? null : config.effect === "flow" ? "dsh-um-fx-flow" : config.effect === "particles" ? "dsh-um-fx-particles" : config.effect === "heartbeat" ? "dsh-um-fx-heartbeat" : "dsh-um-fx-matrix";
+	const effectOverlayClass = effectActive && config.effect === "flow" ? "dsh-um-fx-flow" : null;
 	return /* @__PURE__ */ jsxs("div", {
 		className: "flex flex-col gap-1.5 px-2 pt-1.5 pb-2 select-none",
 		style: styleVars,
@@ -411,8 +245,7 @@ function ReasoningSlider({ label, options, value, disabled = false, config, onCo
 					className: "flex-none text-(--dsw-alias-label-primary)",
 					children: label
 				}), /* @__PURE__ */ jsx("span", {
-					className: "min-w-0 truncate text-right text-xs font-medium tabular-nums",
-					style: { color: "var(--dsh-um-text)" },
+					className: "min-w-0 truncate text-right text-xs font-medium text-(--dsw-alias-label-tertiary) tabular-nums",
 					children: displayOption.label
 				})]
 			}),
@@ -426,7 +259,7 @@ function ReasoningSlider({ label, options, value, disabled = false, config, onCo
 				"aria-valuenow": activeIndex,
 				"aria-valuetext": displayOption.label,
 				"aria-disabled": disabled,
-				className: "relative flex h-6 cursor-pointer items-center outline-none focus-visible:ring-2 focus-visible:ring-(--dsw-alias-state-business-primary) focus-visible:rounded-[var(--dsw-radius-md)] aria-[disabled=true]:cursor-default aria-[disabled=true]:opacity-50",
+				className: "relative flex h-6 cursor-pointer items-center outline-none focus-visible:rounded-[var(--dsw-radius-md)] focus-visible:ring-2 focus-visible:ring-(--dsw-alias-state-business-primary) aria-[disabled=true]:cursor-default aria-[disabled=true]:opacity-50",
 				onPointerDown,
 				onPointerMove,
 				onPointerUp: () => {
@@ -461,14 +294,11 @@ function ReasoningSlider({ label, options, value, disabled = false, config, onCo
 			config.ticks !== "off" && count > 1 && /* @__PURE__ */ jsx("div", {
 				className: "flex items-center justify-between gap-1 text-[10px] leading-3.5",
 				children: options.map((option, index) => {
-					const visible = shouldShowTickLabel(config.ticks, index, count, activeIndex);
-					const active = index === activeIndex;
 					return /* @__PURE__ */ jsx("button", {
 						type: "button",
 						tabIndex: -1,
 						disabled,
-						className: `min-w-0 cursor-pointer truncate border-0 bg-transparent p-0 text-[10px] leading-3.5 outline-none transition-colors disabled:cursor-default ${visible ? "opacity-100" : "pointer-events-none opacity-0"} ${active ? "font-medium text-(--dsw-alias-label-primary)" : "text-(--dsw-alias-label-tertiary) hover:text-(--dsw-alias-label-secondary)"}`,
-						style: active && palette.text ? { color: palette.text } : void 0,
+						className: `min-w-0 cursor-pointer truncate border-0 bg-transparent p-0 text-[10px] leading-3.5 outline-none transition-colors disabled:cursor-default ${shouldShowTickLabel(config.ticks, index, count, activeIndex) ? "opacity-100" : "pointer-events-none opacity-0"} ${index === activeIndex ? "font-medium text-(--dsw-alias-label-primary)" : "text-(--dsw-alias-label-tertiary) hover:text-(--dsw-alias-label-secondary)"}`,
 						onClick: (event) => {
 							event.stopPropagation();
 							if (!disabled) commitIndex(index);
@@ -763,15 +593,10 @@ const LOCALE_DICTS = {
 		settingsEffectAuto: "跟随外观",
 		settingsEffectNone: "关闭",
 		settingsEffectFlow: "流光场",
-		settingsEffectParticles: "密度粒子",
-		settingsEffectHeartbeat: "心跳",
-		settingsEffectMatrix: "字符点阵",
 		settingsEffectGradient: "渐变",
 		settingsEffectMaxOnly: "仅最高档启用动效",
 		settingsEffectTrail: "启用滑动尾迹",
 		settingsEffectSpeed: "动效速度",
-		settingsPalette: "主题配色",
-		settingsPaletteAuto: "跟随主题",
 		settingsPreview: "实时预览",
 		settingsReset: "恢复默认"
 	},
@@ -825,15 +650,10 @@ const LOCALE_DICTS = {
 		settingsEffectAuto: "Follow style",
 		settingsEffectNone: "Off",
 		settingsEffectFlow: "Flow field",
-		settingsEffectParticles: "Density particles",
-		settingsEffectHeartbeat: "Heartbeat",
-		settingsEffectMatrix: "Dot matrix",
 		settingsEffectGradient: "Gradient",
 		settingsEffectMaxOnly: "Only at highest effort",
 		settingsEffectTrail: "Enable motion trail",
 		settingsEffectSpeed: "Effect speed",
-		settingsPalette: "Palette",
-		settingsPaletteAuto: "Follow theme",
 		settingsPreview: "Live preview",
 		settingsReset: "Reset defaults"
 	}
@@ -2068,4 +1888,4 @@ function ModelSelect({ default: useDefaultModel = false, catalog: catalogProp, v
 	});
 }
 //#endregion
-export { BUILTIN_SLIDER_PALETTES, DEFAULT_GRADIENT_COLORS, DEFAULT_LABEL_RECOGNIZERS, DEFAULT_MULTIPLIER_RECOGNIZERS, DEFAULT_SLIDER_CONFIG, EMPTY_CATALOG, MODEL_GROUP_ORDER, ModelSelect, MultiplierChip, OTHER_MODEL_GROUP, ReasoningSlider, TriggerModelContent, VariantRowContent, VariantTagChip, atSeparatorLabelRecognizer, bareMultiplierRecognizer, buildModelMetadataTable, compareModelGroups, formatFallbackModelId, getPreferences, indexForRatio, inferModelGroupFromId, keywordMultiplierRecognizer, lookupModelMetadata, mergeCatalogModels, normalizeModelMergeKey, parseModelLabel, parseModelMultiplier, parseMultiplierFromText, parseVariantTags, ratioForIndex, refreshHostModelData, refreshHostModelMetadata, resetPreferences, resolveBadgeText, resolveModelDisplay, resolveSliderConfig, resolveSliderPaletteColors, saveHostDefaultModel, setPreferences, shouldShowTickLabel, subscribePreferences, tagHueFor, updatePreferences, useHostModelMetadata, useHostModelState, useUnifiedModelPreferences };
+export { DEFAULT_GRADIENT_COLORS, DEFAULT_LABEL_RECOGNIZERS, DEFAULT_MULTIPLIER_RECOGNIZERS, DEFAULT_SLIDER_CONFIG, EMPTY_CATALOG, MODEL_GROUP_ORDER, ModelSelect, MultiplierChip, OTHER_MODEL_GROUP, ReasoningSlider, TriggerModelContent, VariantRowContent, VariantTagChip, atSeparatorLabelRecognizer, bareMultiplierRecognizer, buildModelMetadataTable, compareModelGroups, formatFallbackModelId, getPreferences, indexForRatio, inferModelGroupFromId, keywordMultiplierRecognizer, lookupModelMetadata, mergeCatalogModels, normalizeModelMergeKey, parseModelLabel, parseModelMultiplier, parseMultiplierFromText, parseVariantTags, ratioForIndex, refreshHostModelData, refreshHostModelMetadata, resetPreferences, resolveBadgeText, resolveModelDisplay, resolveSliderConfig, saveHostDefaultModel, setPreferences, shouldShowTickLabel, subscribePreferences, tagHueFor, updatePreferences, useHostModelMetadata, useHostModelState, useUnifiedModelPreferences };

@@ -5,7 +5,6 @@ import {
   DEFAULT_GRADIENT_COLORS,
   indexForRatio,
   ratioForIndex,
-  resolveSliderPaletteColors,
   shouldShowTickLabel,
 } from '@/utils/slider-config'
 
@@ -13,29 +12,6 @@ export interface ReasoningSliderOption {
   readonly key: string
   readonly effort: string | undefined
   readonly label: string
-}
-
-function useIsDarkTheme(): boolean {
-  const [dark, setDark] = useState(() =>
-    typeof document !== 'undefined' && document.body.hasAttribute('data-ds-dark-theme'),
-  )
-
-  // keep:effect Observe DSH body dark-theme attribute mutations to sync slider palettes.
-  useEffect(() => {
-    if (typeof document === 'undefined' || typeof MutationObserver === 'undefined')
-      return
-    const update = () => {
-      setDark(document.body.hasAttribute('data-ds-dark-theme'))
-    }
-    update()
-    const observer = new MutationObserver(update)
-    observer.observe(document.body, { attributes: true, attributeFilter: ['data-ds-dark-theme'] })
-    return () => {
-      observer.disconnect()
-    }
-  }, [])
-
-  return dark
 }
 
 export function ReasoningSlider({
@@ -53,7 +29,6 @@ export function ReasoningSlider({
   config: ResolvedReasoningSliderConfig
   onCommit: (effort: string | undefined) => void
 }): ReactNode {
-  const dark = useIsDarkTheme()
   const count = options.length
   const committedIndex = Math.max(0, options.findIndex(option => option.effort === value))
 
@@ -87,7 +62,6 @@ export function ReasoningSlider({
     : ratioForIndex(activeIndex, count)
 
   const displayOption = options[activeIndex] ?? options[committedIndex] ?? options[0]!
-  const palette = resolveSliderPaletteColors(config, dark)
 
   const isMaxLevel = activeIndex === count - 1 && count > 1
   const effectActive = config.effect !== 'none'
@@ -111,16 +85,14 @@ export function ReasoningSlider({
       : 'none'
 
   const styleVars = {
-    '--dsh-um-track': palette.track ?? 'var(--dsw-alias-border-l2)',
-    '--dsh-um-fill': palette.fill ?? 'var(--dsw-alias-state-business-primary)',
-    '--dsh-um-accent': palette.accent ?? palette.fill ?? 'var(--dsw-alias-state-business-primary)',
-    '--dsh-um-thumb': palette.thumb ?? 'var(--dsw-alias-bg-layer-1)',
-    '--dsh-um-thumb-border': palette.thumbBorder ?? 'var(--dsw-alias-border-l4)',
-    '--dsh-um-tick': palette.tick ?? 'var(--dsw-alias-label-tertiary)',
-    '--dsh-um-text': palette.text ?? 'var(--dsw-alias-label-tertiary)',
-    '--dsh-um-effect': palette.effect ?? 'rgba(255, 255, 255, 0.65)',
+    '--dsh-um-track': 'var(--dsw-alias-border-l2)',
+    '--dsh-um-fill': 'var(--dsw-alias-state-business-primary)',
+    '--dsh-um-thumb': 'var(--dsw-alias-bg-layer-1)',
+    '--dsh-um-thumb-border': 'var(--dsw-alias-border-l4)',
+    '--dsh-um-tick': 'var(--dsw-alias-label-tertiary)',
+    '--dsh-um-effect': 'rgba(255, 255, 255, 0.65)',
     '--dsh-um-fx-duration': speedDuration(
-      config.effect === 'heartbeat' ? 1.5 : config.effect === 'matrix' ? 1.3 : config.effect === 'gradient' ? 3 : 2.2,
+      config.effect === 'gradient' ? 3 : 2.2,
     ),
   } as CSSProperties
 
@@ -234,15 +206,9 @@ export function ReasoningSlider({
     transition: trailTransition === 'none' ? 'none' : `left ${trailTransition}`,
   }
 
-  const effectOverlayClass = !effectActive || config.effect === 'gradient'
-    ? null
-    : config.effect === 'flow'
-      ? 'dsh-um-fx-flow'
-      : config.effect === 'particles'
-        ? 'dsh-um-fx-particles'
-        : config.effect === 'heartbeat'
-          ? 'dsh-um-fx-heartbeat'
-          : 'dsh-um-fx-matrix'
+  const effectOverlayClass = effectActive && config.effect === 'flow'
+    ? 'dsh-um-fx-flow'
+    : null
 
   return (
     <div
@@ -254,10 +220,7 @@ export function ReasoningSlider({
     >
       <div className="flex items-baseline justify-between gap-2 text-[13px] leading-5">
         <span className="flex-none text-(--dsw-alias-label-primary)">{label}</span>
-        <span
-          className="min-w-0 truncate text-right text-xs font-medium tabular-nums"
-          style={{ color: 'var(--dsh-um-text)' }}
-        >
+        <span className="min-w-0 truncate text-right text-xs font-medium text-(--dsw-alias-label-tertiary) tabular-nums">
           {displayOption.label}
         </span>
       </div>
@@ -272,7 +235,7 @@ export function ReasoningSlider({
         aria-valuenow={activeIndex}
         aria-valuetext={displayOption.label}
         aria-disabled={disabled}
-        className="relative flex h-6 cursor-pointer items-center outline-none focus-visible:ring-2 focus-visible:ring-(--dsw-alias-state-business-primary) focus-visible:rounded-[var(--dsw-radius-md)] aria-[disabled=true]:cursor-default aria-[disabled=true]:opacity-50"
+        className="relative flex h-6 cursor-pointer items-center outline-none focus-visible:rounded-[var(--dsw-radius-md)] focus-visible:ring-2 focus-visible:ring-(--dsw-alias-state-business-primary) aria-[disabled=true]:cursor-default aria-[disabled=true]:opacity-50"
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={() => { finishDrag(true) }}
@@ -326,7 +289,6 @@ export function ReasoningSlider({
                 tabIndex={-1}
                 disabled={disabled}
                 className={`min-w-0 cursor-pointer truncate border-0 bg-transparent p-0 text-[10px] leading-3.5 outline-none transition-colors disabled:cursor-default ${visible ? 'opacity-100' : 'pointer-events-none opacity-0'} ${active ? 'font-medium text-(--dsw-alias-label-primary)' : 'text-(--dsw-alias-label-tertiary) hover:text-(--dsw-alias-label-secondary)'}`}
-                style={active && palette.text ? { color: palette.text } : undefined}
                 onClick={(event) => {
                   event.stopPropagation()
                   if (!disabled)

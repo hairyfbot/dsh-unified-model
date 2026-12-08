@@ -5,7 +5,6 @@ import type {
   ReasoningSliderConfig,
   ReasoningSliderDragMode,
   ReasoningSliderEffect,
-  ReasoningSliderPaletteId,
   ReasoningSliderThumbShape,
   ReasoningSliderThumbSize,
   ReasoningSliderTicksMode,
@@ -16,7 +15,7 @@ import { useState } from 'react'
 import { ReasoningSlider } from '@/client/components/reasoning-slider'
 import { detectLocale, translate } from '@/client/locale'
 import { resetPreferences, updatePreferences, useUnifiedModelPreferences } from '@/client/preferences'
-import { BUILTIN_SLIDER_PALETTES, resolveSliderConfig } from '@/utils/slider-config'
+import { resolveSliderConfig } from '@/utils/slider-config'
 
 const PREVIEW_OPTIONS: readonly ReasoningSliderOption[] = [
   { key: 'low', effort: 'low', label: 'Low' },
@@ -55,7 +54,6 @@ function ChoicePills<T extends string>({
 
 export function UnifiedModelSettingsSection(): ReactNode {
   const locale = detectLocale('auto')
-  const isZh = locale === 'zh'
   const t = (key: UnifiedLocaleKey): string => translate(locale, key)
   const prefs = useUnifiedModelPreferences()
   const resolved = resolveSliderConfig(prefs.slider)
@@ -196,9 +194,6 @@ export function UnifiedModelSettingsSection(): ReactNode {
               { value: 'auto', label: t('settingsEffectAuto') },
               { value: 'none', label: t('settingsEffectNone') },
               { value: 'flow', label: t('settingsEffectFlow') },
-              { value: 'particles', label: t('settingsEffectParticles') },
-              { value: 'heartbeat', label: t('settingsEffectHeartbeat') },
-              { value: 'matrix', label: t('settingsEffectMatrix') },
               { value: 'gradient', label: t('settingsEffectGradient') },
             ]}
             onChange={effect => patchSlider({ effect })}
@@ -220,21 +215,6 @@ export function UnifiedModelSettingsSection(): ReactNode {
             checked={resolved.effectOptions.trail}
             label={t('settingsEffectTrail')}
             onChange={trail => patchEffectOptions({ trail })}
-          />
-        </div>
-
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-(--dsw-alias-border-l3) px-4 py-3">
-          <span className="text-xs font-medium text-(--dsw-alias-label-secondary)">{t('settingsPalette')}</span>
-          <ChoicePills<ReasoningSliderPaletteId>
-            value={resolved.paletteId}
-            options={[
-              { value: 'auto', label: t('settingsPaletteAuto') },
-              ...BUILTIN_SLIDER_PALETTES.map(palette => ({
-                value: palette.id,
-                label: isZh ? palette.labelZh : palette.labelEn,
-              })),
-            ]}
-            onChange={palette => patchSlider({ palette })}
           />
         </div>
 
