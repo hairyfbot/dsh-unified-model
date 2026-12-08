@@ -10,6 +10,7 @@ import { ReasoningEffortId } from '@deepseek-ai/dsh-llm'
 import { defineWebServer } from 'dsh-h3'
 import { getServerContext, getServerOptions } from 'dsh-h3/utils'
 import { defineHandler, HTTPError, readBody } from 'h3'
+import { getPiAiModelMetadata } from '@/server/model-metadata'
 
 export interface ServerOptions {
   admit: (event: H3Event) => PeerAdmission | Promise<PeerAdmission>
@@ -55,6 +56,11 @@ export const server = defineWebServer<ServerOptions>((app) => {
     if (!controller)
       throw new HTTPError({ status: 503, message: 'session_controller_unavailable' })
     return controller.modelCatalog()
+  }))
+
+  app.get('/api/unified-model/metadata', defineHandler(async () => {
+    const models = await getPiAiModelMetadata()
+    return { models }
   }))
 
   app.get('/api/unified-model/default', defineHandler(() => {

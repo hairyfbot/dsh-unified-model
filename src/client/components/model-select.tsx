@@ -2,6 +2,7 @@ import type { CSSProperties, FocusEvent, KeyboardEvent, ReactNode } from 'react'
 import type { ModelCatalogLike, ModelSelectionValue } from '@/client/host-model'
 import type { UnifiedLocale, UnifiedLocaleKey } from '@/client/locale'
 import type { CatalogProviderLike, ModelLabelRecognizer, MultiplierRecognizer } from '@/utils/model-label'
+import type { ModelMetadataTable } from '@/utils/model-metadata'
 import type { ReasoningSliderConfig } from '@/utils/slider-config'
 import {
   IconCheckOutlineRegular,
@@ -20,10 +21,11 @@ import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 're
 import { createPortal } from 'react-dom'
 import { ReasoningSlider } from '@/client/components/reasoning-slider'
 import { TriggerModelContent, VariantRowContent } from '@/client/components/variant-badges'
-import { EMPTY_CATALOG, useHostModelState } from '@/client/host-model'
+import { EMPTY_CATALOG, useHostModelMetadata, useHostModelState } from '@/client/host-model'
 import { detectLocale, translate } from '@/client/locale'
 import { useUnifiedModelPreferences } from '@/client/preferences'
 import { mergeCatalogModels, resolveBadgeText } from '@/utils/model-label'
+import { compareModelGroups, resolveModelDisplay } from '@/utils/model-metadata'
 import { resolveSliderConfig } from '@/utils/slider-config'
 
 type Pane = 'root' | 'model' | 'provider' | 'effort'
@@ -51,10 +53,12 @@ export interface ModelSelectProps {
   readonly error?: string | null
   readonly onReload?: () => void
   readonly onSelect?: (selection: ModelSelectionValue) => Promise<boolean> | boolean | void
-  /** Render parsed bracket tags as colored capsules. Defaults to `true`. */
+  /** Render parsed bracket tags on the trigger button. Defaults to `false`. */
   readonly showLabels?: boolean
   /** Render parsed billing multiplier as a toned capsule. Defaults to `true`. */
   readonly showRatio?: boolean
+  /** Optional display-name and family-group metadata table. Defaults to host pi-ai metadata. */
+  readonly modelMetadata?: ModelMetadataTable
   /** Enable and configure inline reasoning effort slider. Defaults to `false`. */
   readonly reasoningSlider?: boolean | ReasoningSliderConfig
   readonly labelRecognizers?: readonly ModelLabelRecognizer[]
@@ -80,8 +84,9 @@ export function ModelSelect({
   error: errorProp = null,
   onReload: onReloadProp,
   onSelect: onSelectProp,
-  showLabels = true,
+  showLabels = false,
   showRatio = true,
+  modelMetadata: modelMetadataProp,
   reasoningSlider = false,
   labelRecognizers,
   multiplierRecognizers,
@@ -105,6 +110,8 @@ export function ModelSelect({
 
   const needsHostCatalog = catalogProp === undefined
   const host = useHostModelState(needsHostCatalog, useDefaultModel)
+  const hostMetadata = useHostModelMetadata(modelMetadataProp === undefined)
+  const metadata = modelMetadataProp ?? hostMetadata
 
   const catalog = catalogProp ?? host.catalog ?? EMPTY_CATALOG
   const current: ModelSelectionValue | null = useDefaultModel
@@ -127,6 +134,7 @@ export function ModelSelect({
   const triggerRef = useRef<HTMLButtonElement | null>(null)
   const searchRef = useRef<HTMLInputElement | null>(null)
   const menuRef = useRef<HTMLDivElement | null>(null)
+  const modelGroupsRef = useRef<HTMLDivElement | null>(null)
   const providerGroupsRef = useRef<HTMLDivElement | null>(null)
   const itemRefs = useRef<(HTMLButtonElement | null)[]>([])
   const id = useId()
@@ -161,10 +169,52 @@ export function ModelSelect({
   const currentModelKey = currentMatch?.modelGroup.key
   const currentVariant = currentMatch?.variant
 
+  const decoratedModels = useMemo(() => mergedModels.map((modelGroup) => {
+    const parsedName = modelGroup.variants.find(variant => variant.parsed.groupName !== '')?.parsed.groupName
+    const candidateIds = [
+      modelGroup.name,
+      ...modelGroup.variants.map(variant => `${variant.provider.id}/${variant.model.id}`),
+      ...modelGroup.variants.map(variant => variant.model.id),
+    ]
+    const resolved = resolveModelDisplay({
+      metadata,
+      candidateIds,
+      parsedName,
+      fallbackId: modelGroup.name,
+    })
+    return {
+      modelGroup,
+      displayName: resolved.displayName,
+      group: resolved.group,
+      name: resolved.displayName === modelGroup.name
+        ? resolved.displayName
+        : `${resolved.displayName} ${modelGroup.name}`,
+    }
+  }), [mergedModels, metadata])
+
   const showSearch = mergedModels.length > 4
-  const filteredModels = useMemo(
-    () => rankByName(mergedModels, showSearch ? query.trim() : ''),
-    [mergedModels, query, showSearch],
+  const filteredDecorated = useMemo(
+    () => rankByName(decoratedModels, showSearch ? query.trim() : ''),
+    [decoratedModels, query, showSearch],
+  )
+
+  const groupedModels = useMemo(() => {
+    const buckets = new Map<string, (typeof filteredDecorated)[number][]>()
+    for (const item of filteredDecorated) {
+      const bucket = buckets.get(item.group)
+      if (bucket === undefined)
+        buckets.set(item.group, [item])
+      else
+        bucket.push(item)
+    }
+    return Array.from(buckets.entries())
+      .sort(([left], [right]) => compareModelGroups(left, right))
+      .map(([family, items]) => ({ family, items }))
+  }, [filteredDecorated])
+
+  const flatVisibleModels = useMemo(
+    () => groupedModels.flatMap(section => section.items),
+    [groupedModels],
   )
 
   const activeModelGroup = useMemo(() => {
@@ -176,8 +226,8 @@ export function ModelSelect({
 
   const currentVisibleIndex = currentModelKey === undefined
     ? -1
-    : filteredModels.findIndex(group => group.key === currentModelKey)
-  const activeModelIndex = Math.min(highlightedIndex ?? Math.max(0, currentVisibleIndex), filteredModels.length - 1)
+    : flatVisibleModels.findIndex(item => item.modelGroup.key === currentModelKey)
+  const activeModelIndex = Math.min(highlightedIndex ?? Math.max(0, currentVisibleIndex), flatVisibleModels.length - 1)
 
   const reasoning = currentVariant?.model.reasoning
   const effectiveEffort = current?.reasoningEffort ?? reasoning?.defaultEffort
@@ -269,6 +319,14 @@ export function ModelSelect({
     ;(targetButton ?? itemRefs.current[0] ?? triggerRef.current)?.focus()
   }, [open, pane, showSearch])
 
+  // keep:effect Observe sticky MenuGroup headings inside the scrollable model list.
+  useEffect(() => {
+    const viewport = modelGroupsRef.current
+    if (viewport === null)
+      return
+    return observeStickyMenuGroups(viewport)
+  }, [open, pane, groupedModels])
+
   // keep:effect Observe sticky MenuGroup headings inside the scrollable provider list.
   useEffect(() => {
     const viewport = providerGroupsRef.current
@@ -281,7 +339,7 @@ export function ModelSelect({
   useLayoutEffect(() => {
     if (open && pane === 'model' && activeModelIndex >= 0)
       itemRefs.current[activeModelIndex]?.scrollIntoView({ block: 'nearest' })
-  }, [open, pane, activeModelIndex, filteredModels])
+  }, [open, pane, activeModelIndex, flatVisibleModels])
 
   const show = (): void => {
     setSelectionFocus(false)
@@ -331,7 +389,7 @@ export function ModelSelect({
   const backToModel = (): void => {
     const index = selectedModelKey === null
       ? -1
-      : filteredModels.findIndex(group => group.key === selectedModelKey)
+      : flatVisibleModels.findIndex(item => item.modelGroup.key === selectedModelKey)
     if (index >= 0)
       setHighlightedIndex(index)
     paneFocus.current = { kind: 'model-row', index }
@@ -435,21 +493,21 @@ export function ModelSelect({
       return
     if (pane === 'model' && showSearch && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
       event.preventDefault()
-      if (!busy && filteredModels.length > 0) {
+      if (!busy && flatVisibleModels.length > 0) {
         const direction = event.key === 'ArrowDown' ? 1 : -1
-        setHighlightedIndex((activeModelIndex + direction + filteredModels.length) % filteredModels.length)
+        setHighlightedIndex((activeModelIndex + direction + flatVisibleModels.length) % flatVisibleModels.length)
         searchRef.current?.focus()
       }
       return
     }
     if (pane === 'model' && showSearch && event.target instanceof HTMLInputElement
       && (event.key === 'Enter' || (event.key === 'Tab' && !event.shiftKey))) {
-      if (event.key === 'Tab' && filteredModels.length === 0)
+      if (event.key === 'Tab' && flatVisibleModels.length === 0)
         return
       event.preventDefault()
-      const highlighted = filteredModels[activeModelIndex]
+      const highlighted = flatVisibleModels[activeModelIndex]
       if (!busy && highlighted !== undefined)
-        openProviders(highlighted.key, 'model')
+        openProviders(highlighted.modelGroup.key, 'model')
       return
     }
     if (event.key === 'Tab') {
@@ -497,13 +555,36 @@ export function ModelSelect({
     close()
   }
 
+  const currentDisplay = useMemo(() => {
+    if (currentVariant !== undefined) {
+      return resolveModelDisplay({
+        metadata,
+        candidateIds: [
+          `${currentVariant.provider.id}/${currentVariant.model.id}`,
+          currentVariant.parsed.baseName,
+          currentVariant.model.id,
+        ],
+        parsedName: currentVariant.parsed.groupName,
+        fallbackId: currentVariant.parsed.baseName,
+      })
+    }
+    if (current !== null) {
+      return resolveModelDisplay({
+        metadata,
+        candidateIds: [`${current.provider}/${current.model}`, current.model],
+        fallbackId: current.model,
+      })
+    }
+    return undefined
+  }, [currentVariant, current, metadata])
+
   const waiting = currentVariant === undefined && loading
   const unset = current === null
   const modelLabel = waiting
     ? t('triggerLoading')
     : unset
       ? t('triggerUnset')
-      : currentVariant?.model.name ?? current?.model ?? t('triggerFallback')
+      : currentDisplay?.displayName ?? currentVariant?.model.name ?? current?.model ?? t('triggerFallback')
   const triggerTitle = effortLabel === undefined ? modelLabel : `${modelLabel} · ${effortLabel}`
   const triggerAria = waiting
     ? t('triggerLoading')
@@ -524,7 +605,7 @@ export function ModelSelect({
 
   const rootModelDisplay = currentVariant === undefined
     ? modelLabel
-    : `${currentVariant.parsed.baseName} @ ${currentVariant.provider.displayName}`
+    : `${currentDisplay?.displayName ?? currentVariant.parsed.baseName} @ ${currentVariant.provider.displayName}`
 
   const triggerClassName = triggerVariant === 'composer'
     ? 'inline-flex h-7 max-w-[min(360px,45cqw)] min-w-0 cursor-pointer items-center gap-1 rounded-[var(--dsw-radius-sm)] border-0 bg-transparent pr-1 pl-2 text-[13px] leading-5 font-normal text-(--dsw-alias-label-secondary) outline-none transition-colors hover:bg-(--dsw-alias-interactive-bg-hover) aria-[expanded=true]:bg-(--dsw-alias-interactive-bg-hover) focus-visible:ring-2 focus-visible:ring-(--dsw-alias-state-business-primary) disabled:cursor-default disabled:text-(--dsw-alias-label-dimmed) data-[selection-focus]:focus-visible:ring-0'
@@ -575,6 +656,7 @@ export function ModelSelect({
             ? <span className="truncate">{modelLabel}</span>
             : (
                 <TriggerModelContent
+                  displayName={currentDisplay?.displayName ?? currentVariant.parsed.baseName}
                   parsed={currentVariant.parsed}
                   multiplier={currentVariant.multiplier}
                   badge={currentExtraBadge}
@@ -643,10 +725,11 @@ export function ModelSelect({
                   <span className="flex min-w-0 flex-1 items-center justify-end overflow-hidden text-(--dsw-alias-label-tertiary)">
                     <VariantRowContent
                       modelName={currentVariant.model.name}
+                      displayName={currentDisplay?.displayName}
                       parsed={currentVariant.parsed}
                       multiplier={currentVariant.multiplier}
                       badge={currentExtraBadge}
-                      showLabels={showLabels}
+                      showLabels
                       showRatio={showRatio}
                       fallbackText={currentVariant.provider.displayName}
                     />
@@ -732,62 +815,74 @@ export function ModelSelect({
                 </div>
               ))}
               <div
+                ref={modelGroupsRef}
                 id={`${id}-models`}
                 className="scrollable min-h-0 overflow-x-hidden overflow-y-auto"
                 role="menu"
                 aria-label={t('menuModel')}
-                hidden={filteredModels.length === 0}
+                hidden={flatVisibleModels.length === 0}
               >
-                {filteredModels.map((modelGroup, index) => {
-                  const selected = currentModelKey === modelGroup.key
-                  const hasPending = pending !== null
-                    && modelGroup.variants.some(variant => variant.provider.id === pending.provider && variant.model.id === pending.model)
-                  const highlighted = index === activeModelIndex
-                  return (
-                    <button
-                      ref={itemRef()}
-                      type="button"
-                      role="menuitem"
-                      aria-haspopup="menu"
-                      id={`${id}-model-${index}`}
-                      tabIndex={showSearch ? -1 : 0}
-                      onFocus={() => { setHighlightedIndex(index) }}
-                      data-current={selected ? '' : undefined}
-                      data-highlighted={highlighted ? '' : undefined}
-                      className={`box-border flex min-h-[34px] w-auto max-w-full min-w-full cursor-pointer items-center gap-1.5 rounded-[var(--dsw-radius-md)] border-0 px-[7px] py-[5px] text-left text-inherit outline-none focus-visible:bg-(--dsw-alias-interactive-bg-hover) disabled:cursor-default disabled:text-(--dsw-alias-label-dimmed) ${highlighted && !busy ? 'bg-(--dsw-alias-interactive-bg-hover)' : 'bg-transparent'}`}
-                      onMouseMove={busy || highlighted
-                        ? undefined
-                        : () => {
-                            if (showSearch)
-                              setHighlightedIndex(index)
-                            else
-                              itemRefs.current[index]?.focus()
-                          }}
-                      key={modelGroup.key}
-                      title={modelGroup.name}
-                      disabled={busy}
-                      onClick={() => { openProviders(modelGroup.key, 'model') }}
-                    >
-                      <span className="flex min-w-0 flex-1 flex-col">
-                        <span className="truncate text-[13px] leading-[18px] font-normal text-inherit">{modelGroup.name}</span>
-                      </span>
-                      <span className="flex flex-none items-center gap-1.5">
-                        {modelGroup.variants.length > 1 && (
-                          <span className="rounded-full bg-(--dsw-alias-interactive-bg-hover) px-[5px] text-[10px] leading-4 text-(--dsw-alias-label-tertiary) tabular-nums">
-                            {modelGroup.variants.length}
-                          </span>
-                        )}
-                        <span className="grid w-3.5 flex-none place-items-center text-(--dsw-alias-label-primary) [&_svg]:size-3.5">
-                          {hasPending
-                            ? <StateDot state="ongoing" />
-                            : selected ? <IconCheckOutlineRegular /> : null}
-                        </span>
-                      </span>
-                    </button>
-                  )
-                })}
+                {(() => {
+                  let modelRowIndex = 0
+                  return groupedModels.map(section => (
+                    <MenuGroup key={section.family} label={section.family}>
+                      {section.items.map(({ modelGroup, displayName }) => {
+                        const index = modelRowIndex++
+                        const selected = currentModelKey === modelGroup.key
+                        const hasPending = pending !== null
+                          && modelGroup.variants.some(variant => variant.provider.id === pending.provider && variant.model.id === pending.model)
+                        const highlighted = index === activeModelIndex
+                        const rowTitle = displayName === modelGroup.name
+                          ? displayName
+                          : `${displayName} (${modelGroup.name})`
+                        return (
+                          <button
+                            ref={itemRef()}
+                            type="button"
+                            role="menuitem"
+                            aria-haspopup="menu"
+                            id={`${id}-model-${index}`}
+                            tabIndex={showSearch ? -1 : 0}
+                            onFocus={() => { setHighlightedIndex(index) }}
+                            data-current={selected ? '' : undefined}
+                            data-highlighted={highlighted ? '' : undefined}
+                            className={`box-border flex min-h-[34px] w-auto max-w-full min-w-full cursor-pointer items-center gap-1.5 rounded-[var(--dsw-radius-md)] border-0 px-[7px] py-[5px] text-left text-inherit outline-none focus-visible:bg-(--dsw-alias-interactive-bg-hover) disabled:cursor-default disabled:text-(--dsw-alias-label-dimmed) ${highlighted && !busy ? 'bg-(--dsw-alias-interactive-bg-hover)' : 'bg-transparent'}`}
+                            onMouseMove={busy || highlighted
+                              ? undefined
+                              : () => {
+                                  if (showSearch)
+                                    setHighlightedIndex(index)
+                                  else
+                                    itemRefs.current[index]?.focus()
+                                }}
+                            key={modelGroup.key}
+                            title={rowTitle}
+                            disabled={busy}
+                            onClick={() => { openProviders(modelGroup.key, 'model') }}
+                          >
+                            <span className="flex min-w-0 flex-1 flex-col">
+                              <span className="truncate text-[13px] leading-[18px] font-normal text-inherit">{displayName}</span>
+                            </span>
+                            <span className="flex flex-none items-center gap-1.5">
+                              {modelGroup.variants.length > 1 && (
+                                <span className="rounded-full bg-(--dsw-alias-interactive-bg-hover) px-[5px] text-[10px] leading-4 text-(--dsw-alias-label-tertiary) tabular-nums">
+                                  {modelGroup.variants.length}
+                                </span>
+                              )}
+                              <span className="grid w-3.5 flex-none place-items-center text-(--dsw-alias-label-primary) [&_svg]:size-3.5">
+                                {hasPending
+                                  ? <StateDot state="ongoing" />
+                                  : selected ? <IconCheckOutlineRegular /> : null}
+                              </span>
+                            </span>
+                          </button>
+                        )
+                      })}
+                    </MenuGroup>
+                  ))
+                })()}
               </div>
-              {!loading && filteredModels.length === 0 && (
+              {!loading && flatVisibleModels.length === 0 && (
                 <div className="p-2 text-xs leading-[18px] text-(--dsw-alias-label-tertiary)" role="status">{t(mergedModels.length === 0 ? 'emptyModels' : 'searchEmpty')}</div>
               )}
             </>
@@ -814,6 +909,16 @@ export function ModelSelect({
                             tone: variant.model.badge.tone,
                           }
                         : undefined
+                      const variantDisplay = resolveModelDisplay({
+                        metadata,
+                        candidateIds: [
+                          `${provider.id}/${variant.model.id}`,
+                          variant.parsed.baseName,
+                          variant.model.id,
+                        ],
+                        parsedName: variant.parsed.groupName,
+                        fallbackId: variant.model.name,
+                      })
                       return (
                         <button
                           ref={itemRef()}
@@ -837,10 +942,11 @@ export function ModelSelect({
                           <span className="flex min-w-0 flex-1 items-center overflow-hidden">
                             <VariantRowContent
                               modelName={variant.model.name}
+                              displayName={variantDisplay.displayName}
                               parsed={variant.parsed}
                               multiplier={variant.multiplier}
                               badge={extraBadge}
-                              showLabels={showLabels}
+                              showLabels
                               showRatio={showRatio}
                             />
                           </span>

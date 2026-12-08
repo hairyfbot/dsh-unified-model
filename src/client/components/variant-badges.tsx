@@ -31,6 +31,7 @@ export function MultiplierChip({ multiplier }: { multiplier: ParsedMultiplier })
 
 export function VariantRowContent({
   modelName,
+  displayName,
   parsed,
   multiplier,
   badge,
@@ -39,6 +40,7 @@ export function VariantRowContent({
   fallbackText,
 }: {
   modelName: string
+  displayName?: string
   parsed: ParsedModelLabel
   multiplier?: ParsedMultiplier
   badge?: {
@@ -50,7 +52,7 @@ export function VariantRowContent({
   fallbackText?: string
 }): ReactNode {
   const hasVariant = parsed.variantText !== undefined
-  const labelText = hasVariant ? parsed.groupName : (fallbackText ?? modelName)
+  const labelText = hasVariant ? parsed.groupName : (fallbackText ?? displayName ?? modelName)
 
   return (
     <span className="inline-flex max-w-full min-w-0 items-center gap-1 whitespace-nowrap">
@@ -69,12 +71,14 @@ export function VariantRowContent({
 }
 
 export function TriggerModelContent({
+  displayName,
   parsed,
   multiplier,
   badge,
-  showLabels = true,
+  showLabels = false,
   showRatio = true,
 }: {
+  displayName?: string
   parsed: ParsedModelLabel
   multiplier?: ParsedMultiplier
   badge?: {
@@ -84,13 +88,14 @@ export function TriggerModelContent({
   showLabels?: boolean
   showRatio?: boolean
 }): ReactNode {
+  const label = displayName ?? parsed.baseName
   return (
     <span className="inline-flex max-w-full min-w-0 items-center gap-1 whitespace-nowrap align-baseline">
-      {badge !== undefined && <Tag className="flex-none" tone={badge.tone}>{badge.text}</Tag>}
-      <span className="min-w-0 truncate">{parsed.baseName}</span>
       {showLabels && parsed.tags.map((tag, index) => (
         <VariantTagChip key={`${tag.text}-${index}`} tag={tag} />
       ))}
+      {badge !== undefined && <Tag className="flex-none" tone={badge.tone}>{badge.text}</Tag>}
+      <span className="min-w-0 truncate">{label}</span>
       {showRatio && multiplier !== undefined && <MultiplierChip multiplier={multiplier} />}
     </span>
   )

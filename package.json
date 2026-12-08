@@ -112,6 +112,7 @@
     }
   },
   "dependencies": {
+    "@earendil-works/pi-ai": "^1.8.0",
     "dsh-h3": "^0.2.2",
     "dsh-taiwind": "^0.3.3",
     "h3": "^2.0.8"

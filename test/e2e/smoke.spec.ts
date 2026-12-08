@@ -32,6 +32,17 @@ describe('dsh-unified-model in the official DSH shell', () => {
       }),
     })
 
+    const metadata = await commands.request('/api/unified-model/metadata', { method: 'GET' })
+    expect(metadata.status).toBe(200)
+    expect(metadata.body).toMatchObject({
+      models: expect.objectContaining({
+        'deepseek-flash': {
+          name: 'DeepSeek V4.1 Flash',
+          group: 'DeepSeek',
+        },
+      }),
+    })
+
     const invalid = await commands.request('/api/unified-model/default', {
       method: 'PATCH',
       headers: { 'content-type': 'application/json' },

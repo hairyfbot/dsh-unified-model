@@ -63,7 +63,6 @@ export function ComposerModelSeat({
       error={state.error}
       onReload={load}
       triggerVariant="composer"
-      showLabels
       showRatio
       reasoningSlider={preferences.slider}
       onSelect={async (selection) => {

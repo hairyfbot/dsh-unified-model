@@ -11,7 +11,9 @@ export {
 export {
   EMPTY_CATALOG,
   refreshHostModelData,
+  refreshHostModelMetadata,
   saveHostDefaultModel,
+  useHostModelMetadata,
   useHostModelState,
 } from '@/client/host-model'
 export type {
@@ -62,6 +64,21 @@ export type {
   ParsedMultiplier,
   ProviderModelOf,
 } from '@/utils/model-label'
+export {
+  buildModelMetadataTable,
+  compareModelGroups,
+  inferModelGroupFromId,
+  lookupModelMetadata,
+  MODEL_GROUP_ORDER,
+  OTHER_MODEL_GROUP,
+  resolveModelDisplay,
+} from '@/utils/model-metadata'
+export type {
+  BuiltinModelSourceItem,
+  ModelMetadataEntry,
+  ModelMetadataTable,
+  ResolvedModelDisplay,
+} from '@/utils/model-metadata'
 export {
   BUILTIN_SLIDER_PALETTES,
   DEFAULT_GRADIENT_COLORS,

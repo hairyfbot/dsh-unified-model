@@ -500,9 +500,9 @@ function MultiplierChip({ multiplier }) {
 		children: multiplier.label
 	});
 }
-function VariantRowContent({ modelName, parsed, multiplier, badge, showLabels = true, showRatio = true, fallbackText }) {
+function VariantRowContent({ modelName, displayName, parsed, multiplier, badge, showLabels = true, showRatio = true, fallbackText }) {
 	const hasVariant = parsed.variantText !== void 0;
-	const labelText = hasVariant ? parsed.groupName : fallbackText ?? modelName;
+	const labelText = hasVariant ? parsed.groupName : fallbackText ?? displayName ?? modelName;
 	return /* @__PURE__ */ jsxs("span", {
 		className: "inline-flex max-w-full min-w-0 items-center gap-1 whitespace-nowrap",
 		children: [
@@ -520,10 +520,12 @@ function VariantRowContent({ modelName, parsed, multiplier, badge, showLabels = 
 		]
 	});
 }
-function TriggerModelContent({ parsed, multiplier, badge, showLabels = true, showRatio = true }) {
+function TriggerModelContent({ displayName, parsed, multiplier, badge, showLabels = false, showRatio = true }) {
+	const label = displayName ?? parsed.baseName;
 	return /* @__PURE__ */ jsxs("span", {
 		className: "inline-flex max-w-full min-w-0 items-center gap-1 whitespace-nowrap align-baseline",
 		children: [
+			showLabels && parsed.tags.map((tag, index) => /* @__PURE__ */ jsx(VariantTagChip, { tag }, `${tag.text}-${index}`)),
 			badge !== void 0 && /* @__PURE__ */ jsx(Tag, {
 				className: "flex-none",
 				tone: badge.tone,
@@ -531,9 +533,8 @@ function TriggerModelContent({ parsed, multiplier, badge, showLabels = true, sho
 			}),
 			/* @__PURE__ */ jsx("span", {
 				className: "min-w-0 truncate",
-				children: parsed.baseName
+				children: label
 			}),
-			showLabels && parsed.tags.map((tag, index) => /* @__PURE__ */ jsx(VariantTagChip, { tag }, `${tag.text}-${index}`)),
 			showRatio && multiplier !== void 0 && /* @__PURE__ */ jsx(MultiplierChip, { multiplier })
 		]
 	});
@@ -547,12 +548,14 @@ const EMPTY_CATALOG = {
 let snapshot = {
 	catalog: null,
 	defaultSelection: null,
+	metadata: null,
 	loading: false,
 	error: null,
 	saving: null
 };
 const listeners$1 = /* @__PURE__ */ new Set();
 let inflightLoad = null;
+let inflightMetadata = null;
 function publish(next) {
 	snapshot = next;
 	for (const listener of listeners$1) listener();
@@ -649,6 +652,35 @@ async function saveHostDefaultModel(selection) {
 		});
 		return false;
 	}
+}
+async function refreshHostModelMetadata() {
+	if (snapshot.metadata !== null || inflightMetadata !== null) return inflightMetadata ?? Promise.resolve();
+	const task = (async () => {
+		try {
+			const payload = await fetchJson("/api/unified-model/metadata");
+			publish({
+				...snapshot,
+				metadata: payload.models ?? {}
+			});
+		} catch {
+			publish({
+				...snapshot,
+				metadata: {}
+			});
+		} finally {
+			inflightMetadata = null;
+		}
+	})();
+	inflightMetadata = task;
+	return task;
+}
+function useHostModelMetadata(enabled) {
+	const state = useSyncExternalStore(subscribe, () => snapshot, () => snapshot);
+	useEffect(() => {
+		if (!enabled || state.metadata !== null) return;
+		refreshHostModelMetadata();
+	}, [enabled, state.metadata]);
+	return state.metadata ?? void 0;
 }
 function useHostModelState(enabledCatalog, enabledDefault) {
 	const state = useSyncExternalStore(subscribe, () => snapshot, () => snapshot);
@@ -1024,11 +1056,232 @@ function mergeCatalogModels(providers, options = {}) {
 	}));
 }
 //#endregion
+//#region src/utils/model-metadata.ts
+const OTHER_MODEL_GROUP = "Others";
+const FIRST_PARTY_PROVIDER_GROUPS = {
+	"deepseek": "DeepSeek",
+	"anthropic": "Anthropic",
+	"openai": "OpenAI",
+	"openai-codex": "OpenAI",
+	"google": "Google",
+	"zai": "Z.AI",
+	"zai-coding-cn": "Z.AI",
+	"qwen-token-plan": "Qwen",
+	"qwen-token-plan-cn": "Qwen",
+	"qwen-token-plan-individual": "Qwen",
+	"qwen-token-plan-individual-cn": "Qwen",
+	"moonshotai": "Moonshot",
+	"moonshotai-cn": "Moonshot",
+	"kimi-coding": "Moonshot",
+	"minimax": "MiniMax",
+	"minimax-cn": "MiniMax",
+	"xai": "xAI",
+	"mistral": "Mistral",
+	"meta": "Meta",
+	"xiaomi": "Xiaomi",
+	"xiaomi-token-plan-ams": "Xiaomi",
+	"xiaomi-token-plan-cn": "Xiaomi",
+	"xiaomi-token-plan-sgp": "Xiaomi",
+	"ant-ling": "Ant"
+};
+const ID_PREFIX_GROUPS = [
+	{
+		pattern: /(?:^|[/.:])deepseek/iu,
+		group: "DeepSeek"
+	},
+	{
+		pattern: /(?:^|[/.:])(anthropic|claude)/iu,
+		group: "Anthropic"
+	},
+	{
+		pattern: /(?:^|[/.:])(openai|gpt-|o1|o3|o4|chatgpt)/iu,
+		group: "OpenAI"
+	},
+	{
+		pattern: /(?:^|[/.:])(google|gemini|gemma)/iu,
+		group: "Google"
+	},
+	{
+		pattern: /(?:^|[/.:])(zai|zhipu|glm-)/iu,
+		group: "Z.AI"
+	},
+	{
+		pattern: /(?:^|[/.:])(qwen|qwq)/iu,
+		group: "Qwen"
+	},
+	{
+		pattern: /(?:^|[/.:])(moonshot|kimi)/iu,
+		group: "Moonshot"
+	},
+	{
+		pattern: /(?:^|[/.:])minimax/iu,
+		group: "MiniMax"
+	},
+	{
+		pattern: /(?:^|[/.:])(x-?ai|grok)/iu,
+		group: "xAI"
+	},
+	{
+		pattern: /(?:^|[/.:])(mistral|codestral|pixtral|ministral|devstral|mixtral)/iu,
+		group: "Mistral"
+	},
+	{
+		pattern: /(?:^|[/.:])(meta|llama|muse-)/iu,
+		group: "Meta"
+	},
+	{
+		pattern: /(?:^|[/.:])(xiaomi|mimo)/iu,
+		group: "Xiaomi"
+	},
+	{
+		pattern: /(?:^|[/.:])(amazon\.|nova-)/iu,
+		group: "Amazon"
+	},
+	{
+		pattern: /(?:^|[/.:])(ant-ling|ling-)/iu,
+		group: "Ant"
+	}
+];
+const MODEL_GROUP_ORDER = [
+	"DeepSeek",
+	"Anthropic",
+	"OpenAI",
+	"Google",
+	"Z.AI",
+	"Qwen",
+	"Moonshot",
+	"MiniMax",
+	"xAI",
+	"Mistral",
+	"Meta",
+	"Xiaomi",
+	"Amazon",
+	"Ant"
+];
+function normalizeIdKey(raw) {
+	return raw.trim().toLowerCase();
+}
+function bareIdKey(normalized) {
+	const withoutTilde = normalized.startsWith("~") ? normalized.slice(1) : normalized;
+	const slash = withoutTilde.lastIndexOf("/");
+	const afterSlash = slash >= 0 ? withoutTilde.slice(slash + 1) : withoutTilde;
+	const colon = afterSlash.indexOf(":");
+	return colon >= 0 ? afterSlash.slice(0, colon) : afterSlash;
+}
+function compactKey(value) {
+	return value.replace(/[-._\s]/gu, "");
+}
+function cleanDisplayName(rawName) {
+	let cleaned = rawName.trim();
+	const colonIndex = cleaned.indexOf(": ");
+	if (colonIndex >= 2 && colonIndex <= 24 && /^[\w .-]+$/iu.test(cleaned.slice(0, colonIndex))) cleaned = cleaned.slice(colonIndex + 2).trim();
+	cleaned = cleaned.replace(/\s+\((?:Global|US|EU|APAC|India|Japan|TEE)\)$/iu, "").trim();
+	return cleaned;
+}
+function inferModelGroupFromId(id) {
+	const normalized = normalizeIdKey(id);
+	if (normalized === "") return void 0;
+	for (const rule of ID_PREFIX_GROUPS) if (rule.pattern.test(normalized)) return rule.group;
+}
+function buildModelMetadataTable(providers) {
+	const table = {};
+	const ordered = [...providers].sort((left, right) => {
+		return (left.id.toLowerCase() in FIRST_PARTY_PROVIDER_GROUPS ? 0 : 1) - (right.id.toLowerCase() in FIRST_PARTY_PROVIDER_GROUPS ? 0 : 1);
+	});
+	for (const provider of ordered) {
+		const providerKey = provider.id.toLowerCase();
+		const firstPartyGroup = FIRST_PARTY_PROVIDER_GROUPS[providerKey];
+		for (const model of provider.models) {
+			const normalized = normalizeIdKey(model.id);
+			if (normalized === "") continue;
+			const name = cleanDisplayName(model.name ?? "");
+			if (name === "") continue;
+			const entry = {
+				name,
+				group: firstPartyGroup ?? inferModelGroupFromId(model.id) ?? "Others"
+			};
+			const fullKey = `${providerKey}/${normalized}`;
+			if (table[fullKey] === void 0) table[fullKey] = entry;
+			if (table[normalized] === void 0) table[normalized] = entry;
+			const bare = bareIdKey(normalized);
+			if (bare !== "" && table[bare] === void 0) table[bare] = entry;
+		}
+	}
+	return table;
+}
+const compactCache = /* @__PURE__ */ new WeakMap();
+function getCompactIndex(table) {
+	const cached = compactCache.get(table);
+	if (cached !== void 0) return cached;
+	const index = /* @__PURE__ */ new Map();
+	for (const [key, entry] of Object.entries(table)) {
+		if (key.includes("/")) continue;
+		const compacted = compactKey(key);
+		if (compacted !== "" && !index.has(compacted)) index.set(compacted, entry);
+	}
+	compactCache.set(table, index);
+	return index;
+}
+function stripDateSuffix(bare) {
+	return bare.replace(/-(?:20\d{6}|\d{4}-\d{2}-\d{2}|latest)$/u, "");
+}
+function lookupModelMetadata(table, candidates) {
+	if (table === void 0) return void 0;
+	const compact = getCompactIndex(table);
+	for (const raw of candidates) {
+		if (raw === void 0) continue;
+		const normalized = normalizeIdKey(raw);
+		if (normalized === "") continue;
+		const direct = table[normalized];
+		if (direct !== void 0) return direct;
+		const bare = bareIdKey(normalized);
+		if (bare !== "" && table[bare] !== void 0) return table[bare];
+		const compacted = compact.get(compactKey(bare));
+		if (compacted !== void 0) return compacted;
+		const undated = stripDateSuffix(bare);
+		if (undated !== bare && undated !== "") {
+			if (table[undated] !== void 0) return table[undated];
+			const undatedCompact = compact.get(compactKey(undated));
+			if (undatedCompact !== void 0) return undatedCompact;
+		}
+	}
+}
+function resolveModelDisplay({ metadata, candidateIds, parsedName, fallbackId }) {
+	const hit = lookupModelMetadata(metadata, candidateIds);
+	if (hit !== void 0) return {
+		displayName: hit.name,
+		group: hit.group || "Others",
+		source: "pi-ai"
+	};
+	const trimmedParsed = parsedName?.trim() ?? "";
+	if (trimmedParsed !== "") return {
+		displayName: trimmedParsed,
+		group: OTHER_MODEL_GROUP,
+		source: "parsed"
+	};
+	return {
+		displayName: fallbackId,
+		group: OTHER_MODEL_GROUP,
+		source: "raw"
+	};
+}
+function compareModelGroups(left, right) {
+	if (left === right) return 0;
+	if (left === "Others") return 1;
+	if (right === "Others") return -1;
+	const leftRank = MODEL_GROUP_ORDER.indexOf(left);
+	const rightRank = MODEL_GROUP_ORDER.indexOf(right);
+	if (leftRank !== -1 && rightRank !== -1) return leftRank - rightRank;
+	if (leftRank !== -1) return -1;
+	if (rightRank !== -1) return 1;
+	return left.localeCompare(right);
+}
+//#endregion
 //#region src/client/components/model-select.tsx
 function orderModelProviders(groups) {
 	return [...groups].sort((left, right) => (left.id === "deepseek-account" ? 0 : left.id === "deepseek-official" ? 1 : 2) - (right.id === "deepseek-account" ? 0 : right.id === "deepseek-official" ? 1 : 2));
 }
-function ModelSelect({ default: useDefaultModel = false, catalog: catalogProp, value: valueProp, pending: pendingProp = null, disabled = false, loading: loadingProp = false, error: errorProp = null, onReload: onReloadProp, onSelect: onSelectProp, showLabels = true, showRatio = true, reasoningSlider = false, labelRecognizers, multiplierRecognizers, triggerVariant = "button", locale: localeProp = "auto", className }) {
+function ModelSelect({ default: useDefaultModel = false, catalog: catalogProp, value: valueProp, pending: pendingProp = null, disabled = false, loading: loadingProp = false, error: errorProp = null, onReload: onReloadProp, onSelect: onSelectProp, showLabels = false, showRatio = true, modelMetadata: modelMetadataProp, reasoningSlider = false, labelRecognizers, multiplierRecognizers, triggerVariant = "button", locale: localeProp = "auto", className }) {
 	const resolvedLocale = detectLocale(localeProp);
 	const isZh = resolvedLocale === "zh";
 	const t = (key, params) => translate(resolvedLocale, key, params);
@@ -1040,6 +1293,8 @@ function ModelSelect({ default: useDefaultModel = false, catalog: catalogProp, v
 	}, [reasoningSlider, preferences.slider]);
 	const needsHostCatalog = catalogProp === void 0;
 	const host = useHostModelState(needsHostCatalog, useDefaultModel);
+	const hostMetadata = useHostModelMetadata(modelMetadataProp === void 0);
+	const metadata = modelMetadataProp ?? hostMetadata;
 	const catalog = catalogProp ?? host.catalog ?? EMPTY_CATALOG;
 	const current = useDefaultModel ? valueProp !== void 0 ? valueProp : host.defaultSelection : valueProp ?? null;
 	const pending = pendingProp ?? (useDefaultModel ? host.saving : null);
@@ -1057,6 +1312,7 @@ function ModelSelect({ default: useDefaultModel = false, catalog: catalogProp, v
 	const triggerRef = useRef(null);
 	const searchRef = useRef(null);
 	const menuRef = useRef(null);
+	const modelGroupsRef = useRef(null);
 	const providerGroupsRef = useRef(null);
 	const itemRefs = useRef([]);
 	const id = useId();
@@ -1088,12 +1344,45 @@ function ModelSelect({ default: useDefaultModel = false, catalog: catalogProp, v
 	}, [current, mergedModels]);
 	const currentModelKey = currentMatch?.modelGroup.key;
 	const currentVariant = currentMatch?.variant;
+	const decoratedModels = useMemo(() => mergedModels.map((modelGroup) => {
+		const parsedName = modelGroup.variants.find((variant) => variant.parsed.groupName !== "")?.parsed.groupName;
+		const candidateIds = [
+			modelGroup.name,
+			...modelGroup.variants.map((variant) => `${variant.provider.id}/${variant.model.id}`),
+			...modelGroup.variants.map((variant) => variant.model.id)
+		];
+		const resolved = resolveModelDisplay({
+			metadata,
+			candidateIds,
+			parsedName,
+			fallbackId: modelGroup.name
+		});
+		return {
+			modelGroup,
+			displayName: resolved.displayName,
+			group: resolved.group,
+			name: resolved.displayName === modelGroup.name ? resolved.displayName : `${resolved.displayName} ${modelGroup.name}`
+		};
+	}), [mergedModels, metadata]);
 	const showSearch = mergedModels.length > 4;
-	const filteredModels = useMemo(() => rankByName(mergedModels, showSearch ? query.trim() : ""), [
-		mergedModels,
+	const filteredDecorated = useMemo(() => rankByName(decoratedModels, showSearch ? query.trim() : ""), [
+		decoratedModels,
 		query,
 		showSearch
 	]);
+	const groupedModels = useMemo(() => {
+		const buckets = /* @__PURE__ */ new Map();
+		for (const item of filteredDecorated) {
+			const bucket = buckets.get(item.group);
+			if (bucket === void 0) buckets.set(item.group, [item]);
+			else bucket.push(item);
+		}
+		return Array.from(buckets.entries()).sort(([left], [right]) => compareModelGroups(left, right)).map(([family, items]) => ({
+			family,
+			items
+		}));
+	}, [filteredDecorated]);
+	const flatVisibleModels = useMemo(() => groupedModels.flatMap((section) => section.items), [groupedModels]);
 	const activeModelGroup = useMemo(() => {
 		const key = selectedModelKey ?? currentModelKey ?? null;
 		if (key === null) return void 0;
@@ -1103,8 +1392,8 @@ function ModelSelect({ default: useDefaultModel = false, catalog: catalogProp, v
 		selectedModelKey,
 		currentModelKey
 	]);
-	const currentVisibleIndex = currentModelKey === void 0 ? -1 : filteredModels.findIndex((group) => group.key === currentModelKey);
-	const activeModelIndex = Math.min(highlightedIndex ?? Math.max(0, currentVisibleIndex), filteredModels.length - 1);
+	const currentVisibleIndex = currentModelKey === void 0 ? -1 : flatVisibleModels.findIndex((item) => item.modelGroup.key === currentModelKey);
+	const activeModelIndex = Math.min(highlightedIndex ?? Math.max(0, currentVisibleIndex), flatVisibleModels.length - 1);
 	const reasoning = currentVariant?.model.reasoning;
 	const effectiveEffort = current?.reasoningEffort ?? reasoning?.defaultEffort;
 	const effortLabel = currentVariant === void 0 || reasoning === void 0 ? void 0 : effectiveEffort === void 0 ? t("effortDefault") : reasoning.efforts.find((level) => level.id === effectiveEffort)?.name ?? effectiveEffort;
@@ -1172,6 +1461,15 @@ function ModelSelect({ default: useDefaultModel = false, catalog: catalogProp, v
 		showSearch
 	]);
 	useEffect(() => {
+		const viewport = modelGroupsRef.current;
+		if (viewport === null) return;
+		return observeStickyMenuGroups(viewport);
+	}, [
+		open,
+		pane,
+		groupedModels
+	]);
+	useEffect(() => {
 		const viewport = providerGroupsRef.current;
 		if (viewport === null) return;
 		return observeStickyMenuGroups(viewport);
@@ -1186,7 +1484,7 @@ function ModelSelect({ default: useDefaultModel = false, catalog: catalogProp, v
 		open,
 		pane,
 		activeModelIndex,
-		filteredModels
+		flatVisibleModels
 	]);
 	const show = () => {
 		setSelectionFocus(false);
@@ -1228,7 +1526,7 @@ function ModelSelect({ default: useDefaultModel = false, catalog: catalogProp, v
 		setPane("provider");
 	};
 	const backToModel = () => {
-		const index = selectedModelKey === null ? -1 : filteredModels.findIndex((group) => group.key === selectedModelKey);
+		const index = selectedModelKey === null ? -1 : flatVisibleModels.findIndex((item) => item.modelGroup.key === selectedModelKey);
 		if (index >= 0) setHighlightedIndex(index);
 		paneFocus.current = {
 			kind: "model-row",
@@ -1311,18 +1609,18 @@ function ModelSelect({ default: useDefaultModel = false, catalog: catalogProp, v
 		if (!open) return;
 		if (pane === "model" && showSearch && (event.key === "ArrowDown" || event.key === "ArrowUp")) {
 			event.preventDefault();
-			if (!busy && filteredModels.length > 0) {
+			if (!busy && flatVisibleModels.length > 0) {
 				const direction = event.key === "ArrowDown" ? 1 : -1;
-				setHighlightedIndex((activeModelIndex + direction + filteredModels.length) % filteredModels.length);
+				setHighlightedIndex((activeModelIndex + direction + flatVisibleModels.length) % flatVisibleModels.length);
 				searchRef.current?.focus();
 			}
 			return;
 		}
 		if (pane === "model" && showSearch && event.target instanceof HTMLInputElement && (event.key === "Enter" || event.key === "Tab" && !event.shiftKey)) {
-			if (event.key === "Tab" && filteredModels.length === 0) return;
+			if (event.key === "Tab" && flatVisibleModels.length === 0) return;
 			event.preventDefault();
-			const highlighted = filteredModels[activeModelIndex];
-			if (!busy && highlighted !== void 0) openProviders(highlighted.key, "model");
+			const highlighted = flatVisibleModels[activeModelIndex];
+			if (!busy && highlighted !== void 0) openProviders(highlighted.modelGroup.key, "model");
 			return;
 		}
 		if (event.key === "Tab") {
@@ -1357,9 +1655,30 @@ function ModelSelect({ default: useDefaultModel = false, catalog: catalogProp, v
 		if (event.relatedTarget instanceof Node && (rootRef.current?.contains(event.relatedTarget) === true || menuRef.current?.contains(event.relatedTarget) === true)) return;
 		close();
 	};
+	const currentDisplay = useMemo(() => {
+		if (currentVariant !== void 0) return resolveModelDisplay({
+			metadata,
+			candidateIds: [
+				`${currentVariant.provider.id}/${currentVariant.model.id}`,
+				currentVariant.parsed.baseName,
+				currentVariant.model.id
+			],
+			parsedName: currentVariant.parsed.groupName,
+			fallbackId: currentVariant.parsed.baseName
+		});
+		if (current !== null) return resolveModelDisplay({
+			metadata,
+			candidateIds: [`${current.provider}/${current.model}`, current.model],
+			fallbackId: current.model
+		});
+	}, [
+		currentVariant,
+		current,
+		metadata
+	]);
 	const waiting = currentVariant === void 0 && loading;
 	const unset = current === null;
-	const modelLabel = waiting ? t("triggerLoading") : unset ? t("triggerUnset") : currentVariant?.model.name ?? current?.model ?? t("triggerFallback");
+	const modelLabel = waiting ? t("triggerLoading") : unset ? t("triggerUnset") : currentDisplay?.displayName ?? currentVariant?.model.name ?? current?.model ?? t("triggerFallback");
 	const triggerTitle = effortLabel === void 0 ? modelLabel : `${modelLabel} · ${effortLabel}`;
 	const triggerAria = waiting ? t("triggerLoading") : unset ? t("triggerUnset") : currentVariant === void 0 ? t("triggerFallback") : effortLabel === void 0 ? t("triggerAria", { model: modelLabel }) : t("triggerAriaEffort", {
 		model: modelLabel,
@@ -1369,7 +1688,7 @@ function ModelSelect({ default: useDefaultModel = false, catalog: catalogProp, v
 		text: resolveBadgeText(currentVariant.model.badge.text, isZh),
 		tone: currentVariant.model.badge.tone
 	} : void 0;
-	const rootModelDisplay = currentVariant === void 0 ? modelLabel : `${currentVariant.parsed.baseName} @ ${currentVariant.provider.displayName}`;
+	const rootModelDisplay = currentVariant === void 0 ? modelLabel : `${currentDisplay?.displayName ?? currentVariant.parsed.baseName} @ ${currentVariant.provider.displayName}`;
 	const triggerClassName = triggerVariant === "composer" ? "inline-flex h-7 max-w-[min(360px,45cqw)] min-w-0 cursor-pointer items-center gap-1 rounded-[var(--dsw-radius-sm)] border-0 bg-transparent pr-1 pl-2 text-[13px] leading-5 font-normal text-(--dsw-alias-label-secondary) outline-none transition-colors hover:bg-(--dsw-alias-interactive-bg-hover) aria-[expanded=true]:bg-(--dsw-alias-interactive-bg-hover) focus-visible:ring-2 focus-visible:ring-(--dsw-alias-state-business-primary) disabled:cursor-default disabled:text-(--dsw-alias-label-dimmed) data-[selection-focus]:focus-visible:ring-0" : "inline-flex h-8 max-w-[400px] min-w-0 cursor-pointer items-center gap-1.5 rounded-lg border border-(--dsw-alias-border-l3) bg-(--dsw-alias-bg-layer-2) pr-2 pl-2.5 text-xs leading-4 font-normal text-(--dsw-alias-label-primary) outline-none transition-colors hover:bg-(--dsw-alias-interactive-bg-hover) aria-[expanded=true]:bg-(--dsw-alias-interactive-bg-hover) focus-visible:ring-2 focus-visible:ring-(--dsw-alias-state-business-primary) disabled:cursor-default disabled:text-(--dsw-alias-label-dimmed) data-[selection-focus]:focus-visible:ring-0";
 	let itemIndex = 0;
 	const itemRef = () => {
@@ -1413,6 +1732,7 @@ function ModelSelect({ default: useDefaultModel = false, catalog: catalogProp, v
 						className: "truncate",
 						children: modelLabel
 					}) : /* @__PURE__ */ jsx(TriggerModelContent, {
+						displayName: currentDisplay?.displayName ?? currentVariant.parsed.baseName,
 						parsed: currentVariant.parsed,
 						multiplier: currentVariant.multiplier,
 						badge: currentExtraBadge,
@@ -1490,10 +1810,11 @@ function ModelSelect({ default: useDefaultModel = false, catalog: catalogProp, v
 								className: "flex min-w-0 flex-1 items-center justify-end overflow-hidden text-(--dsw-alias-label-tertiary)",
 								children: /* @__PURE__ */ jsx(VariantRowContent, {
 									modelName: currentVariant.model.name,
+									displayName: currentDisplay?.displayName,
 									parsed: currentVariant.parsed,
 									multiplier: currentVariant.multiplier,
 									badge: currentExtraBadge,
-									showLabels,
+									showLabels: true,
 									showRatio,
 									fallbackText: currentVariant.provider.displayName
 								})
@@ -1588,57 +1909,66 @@ function ModelSelect({ default: useDefaultModel = false, catalog: catalogProp, v
 						})]
 					}, failure.id)),
 					/* @__PURE__ */ jsx("div", {
+						ref: modelGroupsRef,
 						id: `${id}-models`,
 						className: "scrollable min-h-0 overflow-x-hidden overflow-y-auto",
 						role: "menu",
 						"aria-label": t("menuModel"),
-						hidden: filteredModels.length === 0,
-						children: filteredModels.map((modelGroup, index) => {
-							const selected = currentModelKey === modelGroup.key;
-							const hasPending = pending !== null && modelGroup.variants.some((variant) => variant.provider.id === pending.provider && variant.model.id === pending.model);
-							const highlighted = index === activeModelIndex;
-							return /* @__PURE__ */ jsxs("button", {
-								ref: itemRef(),
-								type: "button",
-								role: "menuitem",
-								"aria-haspopup": "menu",
-								id: `${id}-model-${index}`,
-								tabIndex: showSearch ? -1 : 0,
-								onFocus: () => {
-									setHighlightedIndex(index);
-								},
-								"data-current": selected ? "" : void 0,
-								"data-highlighted": highlighted ? "" : void 0,
-								className: `box-border flex min-h-[34px] w-auto max-w-full min-w-full cursor-pointer items-center gap-1.5 rounded-[var(--dsw-radius-md)] border-0 px-[7px] py-[5px] text-left text-inherit outline-none focus-visible:bg-(--dsw-alias-interactive-bg-hover) disabled:cursor-default disabled:text-(--dsw-alias-label-dimmed) ${highlighted && !busy ? "bg-(--dsw-alias-interactive-bg-hover)" : "bg-transparent"}`,
-								onMouseMove: busy || highlighted ? void 0 : () => {
-									if (showSearch) setHighlightedIndex(index);
-									else itemRefs.current[index]?.focus();
-								},
-								title: modelGroup.name,
-								disabled: busy,
-								onClick: () => {
-									openProviders(modelGroup.key, "model");
-								},
-								children: [/* @__PURE__ */ jsx("span", {
-									className: "flex min-w-0 flex-1 flex-col",
-									children: /* @__PURE__ */ jsx("span", {
-										className: "truncate text-[13px] leading-[18px] font-normal text-inherit",
-										children: modelGroup.name
-									})
-								}), /* @__PURE__ */ jsxs("span", {
-									className: "flex flex-none items-center gap-1.5",
-									children: [modelGroup.variants.length > 1 && /* @__PURE__ */ jsx("span", {
-										className: "rounded-full bg-(--dsw-alias-interactive-bg-hover) px-[5px] text-[10px] leading-4 text-(--dsw-alias-label-tertiary) tabular-nums",
-										children: modelGroup.variants.length
-									}), /* @__PURE__ */ jsx("span", {
-										className: "grid w-3.5 flex-none place-items-center text-(--dsw-alias-label-primary) [&_svg]:size-3.5",
-										children: hasPending ? /* @__PURE__ */ jsx(StateDot, { state: "ongoing" }) : selected ? /* @__PURE__ */ jsx(IconCheckOutlineRegular, {}) : null
-									})]
-								})]
-							}, modelGroup.key);
-						})
+						hidden: flatVisibleModels.length === 0,
+						children: (() => {
+							let modelRowIndex = 0;
+							return groupedModels.map((section) => /* @__PURE__ */ jsx(MenuGroup, {
+								label: section.family,
+								children: section.items.map(({ modelGroup, displayName }) => {
+									const index = modelRowIndex++;
+									const selected = currentModelKey === modelGroup.key;
+									const hasPending = pending !== null && modelGroup.variants.some((variant) => variant.provider.id === pending.provider && variant.model.id === pending.model);
+									const highlighted = index === activeModelIndex;
+									const rowTitle = displayName === modelGroup.name ? displayName : `${displayName} (${modelGroup.name})`;
+									return /* @__PURE__ */ jsxs("button", {
+										ref: itemRef(),
+										type: "button",
+										role: "menuitem",
+										"aria-haspopup": "menu",
+										id: `${id}-model-${index}`,
+										tabIndex: showSearch ? -1 : 0,
+										onFocus: () => {
+											setHighlightedIndex(index);
+										},
+										"data-current": selected ? "" : void 0,
+										"data-highlighted": highlighted ? "" : void 0,
+										className: `box-border flex min-h-[34px] w-auto max-w-full min-w-full cursor-pointer items-center gap-1.5 rounded-[var(--dsw-radius-md)] border-0 px-[7px] py-[5px] text-left text-inherit outline-none focus-visible:bg-(--dsw-alias-interactive-bg-hover) disabled:cursor-default disabled:text-(--dsw-alias-label-dimmed) ${highlighted && !busy ? "bg-(--dsw-alias-interactive-bg-hover)" : "bg-transparent"}`,
+										onMouseMove: busy || highlighted ? void 0 : () => {
+											if (showSearch) setHighlightedIndex(index);
+											else itemRefs.current[index]?.focus();
+										},
+										title: rowTitle,
+										disabled: busy,
+										onClick: () => {
+											openProviders(modelGroup.key, "model");
+										},
+										children: [/* @__PURE__ */ jsx("span", {
+											className: "flex min-w-0 flex-1 flex-col",
+											children: /* @__PURE__ */ jsx("span", {
+												className: "truncate text-[13px] leading-[18px] font-normal text-inherit",
+												children: displayName
+											})
+										}), /* @__PURE__ */ jsxs("span", {
+											className: "flex flex-none items-center gap-1.5",
+											children: [modelGroup.variants.length > 1 && /* @__PURE__ */ jsx("span", {
+												className: "rounded-full bg-(--dsw-alias-interactive-bg-hover) px-[5px] text-[10px] leading-4 text-(--dsw-alias-label-tertiary) tabular-nums",
+												children: modelGroup.variants.length
+											}), /* @__PURE__ */ jsx("span", {
+												className: "grid w-3.5 flex-none place-items-center text-(--dsw-alias-label-primary) [&_svg]:size-3.5",
+												children: hasPending ? /* @__PURE__ */ jsx(StateDot, { state: "ongoing" }) : selected ? /* @__PURE__ */ jsx(IconCheckOutlineRegular, {}) : null
+											})]
+										})]
+									}, modelGroup.key);
+								})
+							}, section.family));
+						})()
 					}),
-					!loading && filteredModels.length === 0 && /* @__PURE__ */ jsx("div", {
+					!loading && flatVisibleModels.length === 0 && /* @__PURE__ */ jsx("div", {
 						className: "p-2 text-xs leading-[18px] text-(--dsw-alias-label-tertiary)",
 						role: "status",
 						children: t(mergedModels.length === 0 ? "emptyModels" : "searchEmpty")
@@ -1660,6 +1990,16 @@ function ModelSelect({ default: useDefaultModel = false, catalog: catalogProp, v
 								text: resolveBadgeText(variant.model.badge.text, isZh),
 								tone: variant.model.badge.tone
 							} : void 0;
+							const variantDisplay = resolveModelDisplay({
+								metadata,
+								candidateIds: [
+									`${provider.id}/${variant.model.id}`,
+									variant.parsed.baseName,
+									variant.model.id
+								],
+								parsedName: variant.parsed.groupName,
+								fallbackId: variant.model.name
+							});
 							return /* @__PURE__ */ jsxs("button", {
 								ref: itemRef(),
 								type: "button",
@@ -1679,10 +2019,11 @@ function ModelSelect({ default: useDefaultModel = false, catalog: catalogProp, v
 									className: "flex min-w-0 flex-1 items-center overflow-hidden",
 									children: /* @__PURE__ */ jsx(VariantRowContent, {
 										modelName: variant.model.name,
+										displayName: variantDisplay.displayName,
 										parsed: variant.parsed,
 										multiplier: variant.multiplier,
 										badge: extraBadge,
-										showLabels,
+										showLabels: true,
 										showRatio
 									})
 								}), /* @__PURE__ */ jsx("span", {
@@ -1729,4 +2070,4 @@ function ModelSelect({ default: useDefaultModel = false, catalog: catalogProp, v
 	});
 }
 //#endregion
-export { BUILTIN_SLIDER_PALETTES, DEFAULT_GRADIENT_COLORS, DEFAULT_LABEL_RECOGNIZERS, DEFAULT_MULTIPLIER_RECOGNIZERS, DEFAULT_SLIDER_CONFIG, EMPTY_CATALOG, ModelSelect, MultiplierChip, ReasoningSlider, TriggerModelContent, VariantRowContent, VariantTagChip, atSeparatorLabelRecognizer, bareMultiplierRecognizer, getPreferences, indexForRatio, keywordMultiplierRecognizer, mergeCatalogModels, normalizeModelMergeKey, parseModelLabel, parseModelMultiplier, parseMultiplierFromText, parseVariantTags, ratioForIndex, refreshHostModelData, resetPreferences, resolveBadgeText, resolveSliderConfig, resolveSliderPaletteColors, saveHostDefaultModel, setPreferences, shouldShowTickLabel, subscribePreferences, tagHueFor, updatePreferences, useHostModelState, useUnifiedModelPreferences };
+export { BUILTIN_SLIDER_PALETTES, DEFAULT_GRADIENT_COLORS, DEFAULT_LABEL_RECOGNIZERS, DEFAULT_MULTIPLIER_RECOGNIZERS, DEFAULT_SLIDER_CONFIG, EMPTY_CATALOG, MODEL_GROUP_ORDER, ModelSelect, MultiplierChip, OTHER_MODEL_GROUP, ReasoningSlider, TriggerModelContent, VariantRowContent, VariantTagChip, atSeparatorLabelRecognizer, bareMultiplierRecognizer, buildModelMetadataTable, compareModelGroups, getPreferences, indexForRatio, inferModelGroupFromId, keywordMultiplierRecognizer, lookupModelMetadata, mergeCatalogModels, normalizeModelMergeKey, parseModelLabel, parseModelMultiplier, parseMultiplierFromText, parseVariantTags, ratioForIndex, refreshHostModelData, refreshHostModelMetadata, resetPreferences, resolveBadgeText, resolveModelDisplay, resolveSliderConfig, resolveSliderPaletteColors, saveHostDefaultModel, setPreferences, shouldShowTickLabel, subscribePreferences, tagHueFor, updatePreferences, useHostModelMetadata, useHostModelState, useUnifiedModelPreferences };

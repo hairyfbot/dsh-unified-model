@@ -2,6 +2,166 @@ import { ReasoningEffortId } from "@deepseek-ai/dsh-llm";
 import { defineWebServer } from "dsh-h3";
 import { getServerContext, getServerOptions } from "dsh-h3/utils";
 import { HTTPError, defineHandler, readBody } from "h3";
+const FIRST_PARTY_PROVIDER_GROUPS = {
+	"deepseek": "DeepSeek",
+	"anthropic": "Anthropic",
+	"openai": "OpenAI",
+	"openai-codex": "OpenAI",
+	"google": "Google",
+	"zai": "Z.AI",
+	"zai-coding-cn": "Z.AI",
+	"qwen-token-plan": "Qwen",
+	"qwen-token-plan-cn": "Qwen",
+	"qwen-token-plan-individual": "Qwen",
+	"qwen-token-plan-individual-cn": "Qwen",
+	"moonshotai": "Moonshot",
+	"moonshotai-cn": "Moonshot",
+	"kimi-coding": "Moonshot",
+	"minimax": "MiniMax",
+	"minimax-cn": "MiniMax",
+	"xai": "xAI",
+	"mistral": "Mistral",
+	"meta": "Meta",
+	"xiaomi": "Xiaomi",
+	"xiaomi-token-plan-ams": "Xiaomi",
+	"xiaomi-token-plan-cn": "Xiaomi",
+	"xiaomi-token-plan-sgp": "Xiaomi",
+	"ant-ling": "Ant"
+};
+const ID_PREFIX_GROUPS = [
+	{
+		pattern: /(?:^|[/.:])deepseek/iu,
+		group: "DeepSeek"
+	},
+	{
+		pattern: /(?:^|[/.:])(anthropic|claude)/iu,
+		group: "Anthropic"
+	},
+	{
+		pattern: /(?:^|[/.:])(openai|gpt-|o1|o3|o4|chatgpt)/iu,
+		group: "OpenAI"
+	},
+	{
+		pattern: /(?:^|[/.:])(google|gemini|gemma)/iu,
+		group: "Google"
+	},
+	{
+		pattern: /(?:^|[/.:])(zai|zhipu|glm-)/iu,
+		group: "Z.AI"
+	},
+	{
+		pattern: /(?:^|[/.:])(qwen|qwq)/iu,
+		group: "Qwen"
+	},
+	{
+		pattern: /(?:^|[/.:])(moonshot|kimi)/iu,
+		group: "Moonshot"
+	},
+	{
+		pattern: /(?:^|[/.:])minimax/iu,
+		group: "MiniMax"
+	},
+	{
+		pattern: /(?:^|[/.:])(x-?ai|grok)/iu,
+		group: "xAI"
+	},
+	{
+		pattern: /(?:^|[/.:])(mistral|codestral|pixtral|ministral|devstral|mixtral)/iu,
+		group: "Mistral"
+	},
+	{
+		pattern: /(?:^|[/.:])(meta|llama|muse-)/iu,
+		group: "Meta"
+	},
+	{
+		pattern: /(?:^|[/.:])(xiaomi|mimo)/iu,
+		group: "Xiaomi"
+	},
+	{
+		pattern: /(?:^|[/.:])(amazon\.|nova-)/iu,
+		group: "Amazon"
+	},
+	{
+		pattern: /(?:^|[/.:])(ant-ling|ling-)/iu,
+		group: "Ant"
+	}
+];
+function normalizeIdKey(raw) {
+	return raw.trim().toLowerCase();
+}
+function bareIdKey(normalized) {
+	const withoutTilde = normalized.startsWith("~") ? normalized.slice(1) : normalized;
+	const slash = withoutTilde.lastIndexOf("/");
+	const afterSlash = slash >= 0 ? withoutTilde.slice(slash + 1) : withoutTilde;
+	const colon = afterSlash.indexOf(":");
+	return colon >= 0 ? afterSlash.slice(0, colon) : afterSlash;
+}
+function cleanDisplayName(rawName) {
+	let cleaned = rawName.trim();
+	const colonIndex = cleaned.indexOf(": ");
+	if (colonIndex >= 2 && colonIndex <= 24 && /^[\w .-]+$/iu.test(cleaned.slice(0, colonIndex))) cleaned = cleaned.slice(colonIndex + 2).trim();
+	cleaned = cleaned.replace(/\s+\((?:Global|US|EU|APAC|India|Japan|TEE)\)$/iu, "").trim();
+	return cleaned;
+}
+function inferModelGroupFromId(id) {
+	const normalized = normalizeIdKey(id);
+	if (normalized === "") return void 0;
+	for (const rule of ID_PREFIX_GROUPS) if (rule.pattern.test(normalized)) return rule.group;
+}
+function buildModelMetadataTable(providers) {
+	const table = {};
+	const ordered = [...providers].sort((left, right) => {
+		return (left.id.toLowerCase() in FIRST_PARTY_PROVIDER_GROUPS ? 0 : 1) - (right.id.toLowerCase() in FIRST_PARTY_PROVIDER_GROUPS ? 0 : 1);
+	});
+	for (const provider of ordered) {
+		const providerKey = provider.id.toLowerCase();
+		const firstPartyGroup = FIRST_PARTY_PROVIDER_GROUPS[providerKey];
+		for (const model of provider.models) {
+			const normalized = normalizeIdKey(model.id);
+			if (normalized === "") continue;
+			const name = cleanDisplayName(model.name ?? "");
+			if (name === "") continue;
+			const entry = {
+				name,
+				group: firstPartyGroup ?? inferModelGroupFromId(model.id) ?? "Others"
+			};
+			const fullKey = `${providerKey}/${normalized}`;
+			if (table[fullKey] === void 0) table[fullKey] = entry;
+			if (table[normalized] === void 0) table[normalized] = entry;
+			const bare = bareIdKey(normalized);
+			if (bare !== "" && table[bare] === void 0) table[bare] = entry;
+		}
+	}
+	return table;
+}
+//#endregion
+//#region src/server/model-metadata.ts
+let cachedTable;
+let pendingLoad;
+async function loadTable() {
+	try {
+		const piAi = await import("@earendil-works/pi-ai/providers/all");
+		return buildModelMetadataTable(piAi.getBuiltinProviders().map((id) => ({
+			id,
+			models: piAi.getBuiltinModels(id).map((model) => ({
+				id: model.id,
+				name: model.name,
+				provider: model.provider
+			}))
+		})));
+	} catch {
+		return {};
+	}
+}
+async function getPiAiModelMetadata() {
+	if (cachedTable !== void 0) return cachedTable;
+	if (pendingLoad === void 0) pendingLoad = loadTable().then((table) => {
+		cachedTable = table;
+		return table;
+	});
+	return pendingLoad;
+}
+//#endregion
 //#region src/server/index.ts
 function parseSelectionBody(body) {
 	if (typeof body !== "object" || body === null) throw new HTTPError({
@@ -54,6 +214,9 @@ const server = defineWebServer((app) => {
 			message: "session_controller_unavailable"
 		});
 		return controller.modelCatalog();
+	}));
+	app.get("/api/unified-model/metadata", defineHandler(async () => {
+		return { models: await getPiAiModelMetadata() };
 	}));
 	app.get("/api/unified-model/default", defineHandler(() => {
 		const defaultModel = getServerContext(server).get("agentDefaultModel");

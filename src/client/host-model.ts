@@ -1,4 +1,5 @@
 import type { CatalogProviderLike } from '@/utils/model-label'
+import type { ModelMetadataTable } from '@/utils/model-metadata'
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
 
 export interface ModelSelectionValue {
@@ -28,6 +29,7 @@ export const EMPTY_CATALOG: ModelCatalogLike = {
 interface HostModelSnapshot {
   readonly catalog: ModelCatalogLike | null
   readonly defaultSelection: ModelSelectionValue | null
+  readonly metadata: ModelMetadataTable | null
   readonly loading: boolean
   readonly error: string | null
   readonly saving: ModelSelectionValue | null
@@ -36,6 +38,7 @@ interface HostModelSnapshot {
 let snapshot: HostModelSnapshot = {
   catalog: null,
   defaultSelection: null,
+  metadata: null,
   loading: false,
   error: null,
   saving: null,
@@ -43,6 +46,7 @@ let snapshot: HostModelSnapshot = {
 
 const listeners = new Set<() => void>()
 let inflightLoad: Promise<void> | null = null
+let inflightMetadata: Promise<void> | null = null
 
 function publish(next: HostModelSnapshot): void {
   snapshot = next
@@ -144,6 +148,44 @@ export async function saveHostDefaultModel(selection: ModelSelectionValue): Prom
     })
     return false
   }
+}
+
+export async function refreshHostModelMetadata(): Promise<void> {
+  if (snapshot.metadata !== null || inflightMetadata !== null)
+    return inflightMetadata ?? Promise.resolve()
+  const task = (async () => {
+    try {
+      const payload = await fetchJson<{ models?: ModelMetadataTable }>('/api/unified-model/metadata')
+      publish({
+        ...snapshot,
+        metadata: payload.models ?? {},
+      })
+    }
+    catch {
+      publish({
+        ...snapshot,
+        metadata: {},
+      })
+    }
+    finally {
+      inflightMetadata = null
+    }
+  })()
+  inflightMetadata = task
+  return task
+}
+
+export function useHostModelMetadata(enabled: boolean): ModelMetadataTable | undefined {
+  const state = useSyncExternalStore(subscribe, () => snapshot, () => snapshot)
+
+  // keep:effect Load host pi-ai model display metadata once when no explicit metadata table is supplied.
+  useEffect(() => {
+    if (!enabled || state.metadata !== null)
+      return
+    void refreshHostModelMetadata()
+  }, [enabled, state.metadata])
+
+  return state.metadata ?? undefined
 }
 
 export function useHostModelState(enabledCatalog: boolean, enabledDefault: boolean): {

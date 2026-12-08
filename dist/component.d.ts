@@ -87,6 +87,38 @@ declare function normalizeModelMergeKey(baseName: string): string;
 declare function resolveBadgeText(text: string | Record<string, string>, isZh: boolean): string;
 declare function mergeCatalogModels<P extends CatalogProviderLike>(providers: readonly P[], options?: MergeCatalogModelsOptions): readonly MergedModelGroup<P>[];
 //#endregion
+//#region src/utils/model-metadata.d.ts
+interface ModelMetadataEntry {
+  readonly name: string;
+  readonly group: string;
+}
+type ModelMetadataTable = Readonly<Record<string, ModelMetadataEntry>>;
+interface ResolvedModelDisplay {
+  readonly displayName: string;
+  readonly group: string;
+  readonly source: 'pi-ai' | 'parsed' | 'raw';
+}
+declare const OTHER_MODEL_GROUP = "Others";
+interface BuiltinModelSourceItem {
+  readonly id: string;
+  readonly name?: string;
+  readonly provider?: string;
+}
+declare const MODEL_GROUP_ORDER: readonly string[];
+declare function inferModelGroupFromId(id: string): string | undefined;
+declare function buildModelMetadataTable(providers: readonly {
+  readonly id: string;
+  readonly models: readonly BuiltinModelSourceItem[];
+}[]): Record<string, ModelMetadataEntry>;
+declare function lookupModelMetadata(table: ModelMetadataTable | undefined, candidates: readonly (string | undefined)[]): ModelMetadataEntry | undefined;
+declare function resolveModelDisplay({ metadata, candidateIds, parsedName, fallbackId }: {
+  readonly metadata?: ModelMetadataTable;
+  readonly candidateIds: readonly (string | undefined)[];
+  readonly parsedName?: string;
+  readonly fallbackId: string;
+}): ResolvedModelDisplay;
+declare function compareModelGroups(left: string, right: string): number;
+//#endregion
 //#region src/client/host-model.d.ts
 interface ModelSelectionValue {
   readonly provider: string;
@@ -107,6 +139,8 @@ interface ModelCatalogLike {
 declare const EMPTY_CATALOG: ModelCatalogLike;
 declare function refreshHostModelData(includeDefault: boolean): Promise<void>;
 declare function saveHostDefaultModel(selection: ModelSelectionValue): Promise<boolean>;
+declare function refreshHostModelMetadata(): Promise<void>;
+declare function useHostModelMetadata(enabled: boolean): ModelMetadataTable | undefined;
 declare function useHostModelState(enabledCatalog: boolean, enabledDefault: boolean): {
   readonly catalog: ModelCatalogLike;
   readonly defaultSelection: ModelSelectionValue | null;
@@ -210,10 +244,12 @@ interface ModelSelectProps {
   readonly error?: string | null;
   readonly onReload?: () => void;
   readonly onSelect?: (selection: ModelSelectionValue) => Promise<boolean> | boolean | void;
-  /** Render parsed bracket tags as colored capsules. Defaults to `true`. */
+  /** Render parsed bracket tags on the trigger button. Defaults to `false`. */
   readonly showLabels?: boolean;
   /** Render parsed billing multiplier as a toned capsule. Defaults to `true`. */
   readonly showRatio?: boolean;
+  /** Optional display-name and family-group metadata table. Defaults to host pi-ai metadata. */
+  readonly modelMetadata?: ModelMetadataTable;
   /** Enable and configure inline reasoning effort slider. Defaults to `false`. */
   readonly reasoningSlider?: boolean | ReasoningSliderConfig;
   readonly labelRecognizers?: readonly ModelLabelRecognizer[];
@@ -222,7 +258,7 @@ interface ModelSelectProps {
   readonly locale?: UnifiedLocale | 'auto';
   readonly className?: string;
 }
-declare function ModelSelect({ default: useDefaultModel, catalog: catalogProp, value: valueProp, pending: pendingProp, disabled, loading: loadingProp, error: errorProp, onReload: onReloadProp, onSelect: onSelectProp, showLabels, showRatio, reasoningSlider, labelRecognizers, multiplierRecognizers, triggerVariant, locale: localeProp, className }: ModelSelectProps): ReactNode;
+declare function ModelSelect({ default: useDefaultModel, catalog: catalogProp, value: valueProp, pending: pendingProp, disabled, loading: loadingProp, error: errorProp, onReload: onReloadProp, onSelect: onSelectProp, showLabels, showRatio, modelMetadata: modelMetadataProp, reasoningSlider, labelRecognizers, multiplierRecognizers, triggerVariant, locale: localeProp, className }: ModelSelectProps): ReactNode;
 //#endregion
 //#region src/client/components/reasoning-slider.d.ts
 interface ReasoningSliderOption {
@@ -246,8 +282,9 @@ declare function VariantTagChip({ tag }: {
 declare function MultiplierChip({ multiplier }: {
   multiplier: ParsedMultiplier;
 }): ReactNode;
-declare function VariantRowContent({ modelName, parsed, multiplier, badge, showLabels, showRatio, fallbackText }: {
+declare function VariantRowContent({ modelName, displayName, parsed, multiplier, badge, showLabels, showRatio, fallbackText }: {
   modelName: string;
+  displayName?: string;
   parsed: ParsedModelLabel;
   multiplier?: ParsedMultiplier;
   badge?: {
@@ -258,7 +295,8 @@ declare function VariantRowContent({ modelName, parsed, multiplier, badge, showL
   showRatio?: boolean;
   fallbackText?: string;
 }): ReactNode;
-declare function TriggerModelContent({ parsed, multiplier, badge, showLabels, showRatio }: {
+declare function TriggerModelContent({ displayName, parsed, multiplier, badge, showLabels, showRatio }: {
+  displayName?: string;
   parsed: ParsedModelLabel;
   multiplier?: ParsedMultiplier;
   badge?: {
@@ -281,4 +319,4 @@ declare function resetPreferences(): void;
 declare function subscribePreferences(listener: () => void): () => void;
 declare function useUnifiedModelPreferences(): UnifiedModelPreferences;
 //#endregion
-export { BUILTIN_SLIDER_PALETTES, type BuiltinPaletteDefinition, type CatalogModelLike, type CatalogProviderLike, DEFAULT_GRADIENT_COLORS, DEFAULT_LABEL_RECOGNIZERS, DEFAULT_MULTIPLIER_RECOGNIZERS, DEFAULT_SLIDER_CONFIG, EMPTY_CATALOG, type MergeCatalogModelsOptions, type MergedModelGroup, type MergedProviderGroup, type ModelBadgeLike, type ModelCatalogFailureLike, type ModelCatalogLike, type ModelLabelRecognizer, type ModelReasoningEffortLike, type ModelReasoningLike, ModelSelect, type ModelSelectProps, type ModelSelectionValue, type ModelVariantEntry, type ModelVariantTag, MultiplierChip, type MultiplierRecognizer, type MultiplierSource, type MultiplierTone, type ParsedModelLabel, type ParsedMultiplier, type ProviderModelOf, ReasoningSlider, type ReasoningSliderConfig, type ReasoningSliderDragMode, type ReasoningSliderEffect, type ReasoningSliderEffectOptions, type ReasoningSliderOption, type ReasoningSliderPaletteColors, type ReasoningSliderPaletteId, type ReasoningSliderThumbShape, type ReasoningSliderThumbSize, type ReasoningSliderTicksMode, type ReasoningSliderTrailLength, type ReasoningSliderVariant, type ResolvedReasoningSliderConfig, TriggerModelContent, type UnifiedModelPreferences, VariantRowContent, VariantTagChip, atSeparatorLabelRecognizer, bareMultiplierRecognizer, getPreferences, indexForRatio, keywordMultiplierRecognizer, mergeCatalogModels, normalizeModelMergeKey, parseModelLabel, parseModelMultiplier, parseMultiplierFromText, parseVariantTags, ratioForIndex, refreshHostModelData, resetPreferences, resolveBadgeText, resolveSliderConfig, resolveSliderPaletteColors, saveHostDefaultModel, setPreferences, shouldShowTickLabel, subscribePreferences, tagHueFor, updatePreferences, useHostModelState, useUnifiedModelPreferences };
+export { BUILTIN_SLIDER_PALETTES, type BuiltinModelSourceItem, type BuiltinPaletteDefinition, type CatalogModelLike, type CatalogProviderLike, DEFAULT_GRADIENT_COLORS, DEFAULT_LABEL_RECOGNIZERS, DEFAULT_MULTIPLIER_RECOGNIZERS, DEFAULT_SLIDER_CONFIG, EMPTY_CATALOG, MODEL_GROUP_ORDER, type MergeCatalogModelsOptions, type MergedModelGroup, type MergedProviderGroup, type ModelBadgeLike, type ModelCatalogFailureLike, type ModelCatalogLike, type ModelLabelRecognizer, type ModelMetadataEntry, type ModelMetadataTable, type ModelReasoningEffortLike, type ModelReasoningLike, ModelSelect, type ModelSelectProps, type ModelSelectionValue, type ModelVariantEntry, type ModelVariantTag, MultiplierChip, type MultiplierRecognizer, type MultiplierSource, type MultiplierTone, OTHER_MODEL_GROUP, type ParsedModelLabel, type ParsedMultiplier, type ProviderModelOf, ReasoningSlider, type ReasoningSliderConfig, type ReasoningSliderDragMode, type ReasoningSliderEffect, type ReasoningSliderEffectOptions, type ReasoningSliderOption, type ReasoningSliderPaletteColors, type ReasoningSliderPaletteId, type ReasoningSliderThumbShape, type ReasoningSliderThumbSize, type ReasoningSliderTicksMode, type ReasoningSliderTrailLength, type ReasoningSliderVariant, type ResolvedModelDisplay, type ResolvedReasoningSliderConfig, TriggerModelContent, type UnifiedModelPreferences, VariantRowContent, VariantTagChip, atSeparatorLabelRecognizer, bareMultiplierRecognizer, buildModelMetadataTable, compareModelGroups, getPreferences, indexForRatio, inferModelGroupFromId, keywordMultiplierRecognizer, lookupModelMetadata, mergeCatalogModels, normalizeModelMergeKey, parseModelLabel, parseModelMultiplier, parseMultiplierFromText, parseVariantTags, ratioForIndex, refreshHostModelData, refreshHostModelMetadata, resetPreferences, resolveBadgeText, resolveModelDisplay, resolveSliderConfig, resolveSliderPaletteColors, saveHostDefaultModel, setPreferences, shouldShowTickLabel, subscribePreferences, tagHueFor, updatePreferences, useHostModelMetadata, useHostModelState, useUnifiedModelPreferences };

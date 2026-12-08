@@ -1,0 +1,263 @@
+export interface ModelMetadataEntry {
+  readonly name: string
+  readonly group: string
+}
+
+export type ModelMetadataTable = Readonly<Record<string, ModelMetadataEntry>>
+
+export interface ResolvedModelDisplay {
+  readonly displayName: string
+  readonly group: string
+  readonly source: 'pi-ai' | 'parsed' | 'raw'
+}
+
+export const OTHER_MODEL_GROUP = 'Others'
+
+export interface BuiltinModelSourceItem {
+  readonly id: string
+  readonly name?: string
+  readonly provider?: string
+}
+
+const FIRST_PARTY_PROVIDER_GROUPS: Readonly<Record<string, string>> = {
+  'deepseek': 'DeepSeek',
+  'anthropic': 'Anthropic',
+  'openai': 'OpenAI',
+  'openai-codex': 'OpenAI',
+  'google': 'Google',
+  'zai': 'Z.AI',
+  'zai-coding-cn': 'Z.AI',
+  'qwen-token-plan': 'Qwen',
+  'qwen-token-plan-cn': 'Qwen',
+  'qwen-token-plan-individual': 'Qwen',
+  'qwen-token-plan-individual-cn': 'Qwen',
+  'moonshotai': 'Moonshot',
+  'moonshotai-cn': 'Moonshot',
+  'kimi-coding': 'Moonshot',
+  'minimax': 'MiniMax',
+  'minimax-cn': 'MiniMax',
+  'xai': 'xAI',
+  'mistral': 'Mistral',
+  'meta': 'Meta',
+  'xiaomi': 'Xiaomi',
+  'xiaomi-token-plan-ams': 'Xiaomi',
+  'xiaomi-token-plan-cn': 'Xiaomi',
+  'xiaomi-token-plan-sgp': 'Xiaomi',
+  'ant-ling': 'Ant',
+}
+
+const ID_PREFIX_GROUPS: readonly { readonly pattern: RegExp, readonly group: string }[] = [
+  { pattern: /(?:^|[/.:])deepseek/iu, group: 'DeepSeek' },
+  { pattern: /(?:^|[/.:])(anthropic|claude)/iu, group: 'Anthropic' },
+  { pattern: /(?:^|[/.:])(openai|gpt-|o1|o3|o4|chatgpt)/iu, group: 'OpenAI' },
+  { pattern: /(?:^|[/.:])(google|gemini|gemma)/iu, group: 'Google' },
+  { pattern: /(?:^|[/.:])(zai|zhipu|glm-)/iu, group: 'Z.AI' },
+  { pattern: /(?:^|[/.:])(qwen|qwq)/iu, group: 'Qwen' },
+  { pattern: /(?:^|[/.:])(moonshot|kimi)/iu, group: 'Moonshot' },
+  { pattern: /(?:^|[/.:])minimax/iu, group: 'MiniMax' },
+  { pattern: /(?:^|[/.:])(x-?ai|grok)/iu, group: 'xAI' },
+  { pattern: /(?:^|[/.:])(mistral|codestral|pixtral|ministral|devstral|mixtral)/iu, group: 'Mistral' },
+  { pattern: /(?:^|[/.:])(meta|llama|muse-)/iu, group: 'Meta' },
+  { pattern: /(?:^|[/.:])(xiaomi|mimo)/iu, group: 'Xiaomi' },
+  { pattern: /(?:^|[/.:])(amazon\.|nova-)/iu, group: 'Amazon' },
+  { pattern: /(?:^|[/.:])(ant-ling|ling-)/iu, group: 'Ant' },
+]
+
+export const MODEL_GROUP_ORDER: readonly string[] = [
+  'DeepSeek',
+  'Anthropic',
+  'OpenAI',
+  'Google',
+  'Z.AI',
+  'Qwen',
+  'Moonshot',
+  'MiniMax',
+  'xAI',
+  'Mistral',
+  'Meta',
+  'Xiaomi',
+  'Amazon',
+  'Ant',
+]
+
+function normalizeIdKey(raw: string): string {
+  return raw.trim().toLowerCase()
+}
+
+function bareIdKey(normalized: string): string {
+  const withoutTilde = normalized.startsWith('~') ? normalized.slice(1) : normalized
+  const slash = withoutTilde.lastIndexOf('/')
+  const afterSlash = slash >= 0 ? withoutTilde.slice(slash + 1) : withoutTilde
+  const colon = afterSlash.indexOf(':')
+  return colon >= 0 ? afterSlash.slice(0, colon) : afterSlash
+}
+
+function compactKey(value: string): string {
+  return value.replace(/[-._\s]/gu, '')
+}
+
+function cleanDisplayName(rawName: string): string {
+  let cleaned = rawName.trim()
+  const colonIndex = cleaned.indexOf(': ')
+  if (colonIndex >= 2 && colonIndex <= 24 && /^[\w .-]+$/iu.test(cleaned.slice(0, colonIndex)))
+    cleaned = cleaned.slice(colonIndex + 2).trim()
+  cleaned = cleaned.replace(/\s+\((?:Global|US|EU|APAC|India|Japan|TEE)\)$/iu, '').trim()
+  return cleaned
+}
+
+export function inferModelGroupFromId(id: string): string | undefined {
+  const normalized = normalizeIdKey(id)
+  if (normalized === '')
+    return undefined
+  for (const rule of ID_PREFIX_GROUPS) {
+    if (rule.pattern.test(normalized))
+      return rule.group
+  }
+  return undefined
+}
+
+export function buildModelMetadataTable(
+  providers: readonly { readonly id: string, readonly models: readonly BuiltinModelSourceItem[] }[],
+): Record<string, ModelMetadataEntry> {
+  const table: Record<string, ModelMetadataEntry> = {}
+  const ordered = [...providers].sort((left, right) => {
+    const leftFirst = left.id.toLowerCase() in FIRST_PARTY_PROVIDER_GROUPS ? 0 : 1
+    const rightFirst = right.id.toLowerCase() in FIRST_PARTY_PROVIDER_GROUPS ? 0 : 1
+    return leftFirst - rightFirst
+  })
+
+  for (const provider of ordered) {
+    const providerKey = provider.id.toLowerCase()
+    const firstPartyGroup = FIRST_PARTY_PROVIDER_GROUPS[providerKey]
+    for (const model of provider.models) {
+      const normalized = normalizeIdKey(model.id)
+      if (normalized === '')
+        continue
+      const name = cleanDisplayName(model.name ?? '')
+      if (name === '')
+        continue
+      const group = firstPartyGroup ?? inferModelGroupFromId(model.id) ?? OTHER_MODEL_GROUP
+      const entry: ModelMetadataEntry = { name, group }
+      const fullKey = `${providerKey}/${normalized}`
+      if (table[fullKey] === undefined)
+        table[fullKey] = entry
+      if (table[normalized] === undefined)
+        table[normalized] = entry
+      const bare = bareIdKey(normalized)
+      if (bare !== '' && table[bare] === undefined)
+        table[bare] = entry
+    }
+  }
+
+  return table
+}
+
+const compactCache = new WeakMap<ModelMetadataTable, ReadonlyMap<string, ModelMetadataEntry>>()
+
+function getCompactIndex(table: ModelMetadataTable): ReadonlyMap<string, ModelMetadataEntry> {
+  const cached = compactCache.get(table)
+  if (cached !== undefined)
+    return cached
+  const index = new Map<string, ModelMetadataEntry>()
+  for (const [key, entry] of Object.entries(table)) {
+    if (key.includes('/'))
+      continue
+    const compacted = compactKey(key)
+    if (compacted !== '' && !index.has(compacted))
+      index.set(compacted, entry)
+  }
+  compactCache.set(table, index)
+  return index
+}
+
+function stripDateSuffix(bare: string): string {
+  return bare.replace(/-(?:20\d{6}|\d{4}-\d{2}-\d{2}|latest)$/u, '')
+}
+
+export function lookupModelMetadata(
+  table: ModelMetadataTable | undefined,
+  candidates: readonly (string | undefined)[],
+): ModelMetadataEntry | undefined {
+  if (table === undefined)
+    return undefined
+  const compact = getCompactIndex(table)
+  for (const raw of candidates) {
+    if (raw === undefined)
+      continue
+    const normalized = normalizeIdKey(raw)
+    if (normalized === '')
+      continue
+    const direct = table[normalized]
+    if (direct !== undefined)
+      return direct
+    const bare = bareIdKey(normalized)
+    if (bare !== '' && table[bare] !== undefined)
+      return table[bare]
+    const compacted = compact.get(compactKey(bare))
+    if (compacted !== undefined)
+      return compacted
+    const undated = stripDateSuffix(bare)
+    if (undated !== bare && undated !== '') {
+      if (table[undated] !== undefined)
+        return table[undated]
+      const undatedCompact = compact.get(compactKey(undated))
+      if (undatedCompact !== undefined)
+        return undatedCompact
+    }
+  }
+  return undefined
+}
+
+export function resolveModelDisplay({
+  metadata,
+  candidateIds,
+  parsedName,
+  fallbackId,
+}: {
+  readonly metadata?: ModelMetadataTable
+  readonly candidateIds: readonly (string | undefined)[]
+  readonly parsedName?: string
+  readonly fallbackId: string
+}): ResolvedModelDisplay {
+  const hit = lookupModelMetadata(metadata, candidateIds)
+  if (hit !== undefined) {
+    return {
+      displayName: hit.name,
+      group: hit.group || OTHER_MODEL_GROUP,
+      source: 'pi-ai',
+    }
+  }
+
+  const trimmedParsed = parsedName?.trim() ?? ''
+  if (trimmedParsed !== '') {
+    return {
+      displayName: trimmedParsed,
+      group: OTHER_MODEL_GROUP,
+      source: 'parsed',
+    }
+  }
+
+  return {
+    displayName: fallbackId,
+    group: OTHER_MODEL_GROUP,
+    source: 'raw',
+  }
+}
+
+export function compareModelGroups(left: string, right: string): number {
+  if (left === right)
+    return 0
+  if (left === OTHER_MODEL_GROUP)
+    return 1
+  if (right === OTHER_MODEL_GROUP)
+    return -1
+  const leftRank = MODEL_GROUP_ORDER.indexOf(left)
+  const rightRank = MODEL_GROUP_ORDER.indexOf(right)
+  if (leftRank !== -1 && rightRank !== -1)
+    return leftRank - rightRank
+  if (leftRank !== -1)
+    return -1
+  if (rightRank !== -1)
+    return 1
+  return left.localeCompare(right)
+}
