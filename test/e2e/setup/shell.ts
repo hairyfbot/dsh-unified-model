@@ -110,8 +110,13 @@ export async function launchShell(): Promise<ShellScaffold> {
   const baseUrl = `http://127.0.0.1:${port}`
   const patchPath = join(home, 'test.cordis.patch.yml')
 
+  const spawnCli = (args: string[], options?: Parameters<typeof x>[2]) =>
+    cli.endsWith('.js')
+      ? x(process.execPath, [cli, ...args], options)
+      : x(cli, args, options)
+
   function run(args: string[]) {
-    return x(cli, args, {
+    return spawnCli(args, {
       timeout: COMMAND_TIMEOUT_MS,
       throwOnError: true,
       nodeOptions: { cwd: home, env, windowsHide: true },
@@ -131,8 +136,7 @@ export async function launchShell(): Promise<ShellScaffold> {
 
   /** Spawn the CLI on this scaffold's home and port, then exchange the launch token. */
   async function boot(): Promise<void> {
-    const started = x(
-      cli,
+    const started = spawnCli(
       ['--profile', PROFILE_NAME, '--patch', patchPath, '--port', String(port), '--no-open'],
       {
         nodeOptions: { cwd: home, env, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true },

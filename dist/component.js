@@ -1,0 +1,1732 @@
+import { IconCheckOutlineRegular, IconChevronDownOutlineRegular, IconChevronRightOutlineRegular, IconCloseFillRegular, Input, MenuGroup, MenuSurface, StateDot, Tag, isMobileDevice, observeStickyMenuGroups, rankByName } from "@deepseek-ai/dsh-client-ui-primitives";
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { createPortal } from "react-dom";
+import { Fragment, jsx, jsxs } from "react/jsx-runtime";
+//#region src/utils/slider-config.ts
+const BUILTIN_SLIDER_PALETTES = [
+	{
+		id: "mist",
+		labelZh: "昼雾 · 靛夜",
+		labelEn: "Mist & Indigo",
+		light: {
+			track: "#e4e8f2",
+			fill: "#4c6ef5",
+			accent: "#3b5bdb",
+			thumb: "#ffffff",
+			thumbBorder: "rgba(59, 91, 219, 0.45)",
+			tick: "rgba(59, 91, 219, 0.35)",
+			text: "#3b5bdb",
+			effect: "rgba(92, 124, 250, 0.72)"
+		},
+		dark: {
+			track: "#252b3b",
+			fill: "#748ffc",
+			accent: "#91a7ff",
+			thumb: "#eef2ff",
+			thumbBorder: "rgba(145, 167, 255, 0.55)",
+			tick: "rgba(145, 167, 255, 0.4)",
+			text: "#bac8ff",
+			effect: "rgba(145, 167, 255, 0.85)"
+		}
+	},
+	{
+		id: "frost",
+		labelZh: "冷晨",
+		labelEn: "Cold Dawn",
+		light: {
+			track: "#e2eff2",
+			fill: "#0ca678",
+			accent: "#099268",
+			thumb: "#ffffff",
+			thumbBorder: "rgba(12, 166, 120, 0.45)",
+			tick: "rgba(12, 166, 120, 0.35)",
+			text: "#087f5b",
+			effect: "rgba(32, 201, 151, 0.72)"
+		},
+		dark: {
+			track: "#1b2e2c",
+			fill: "#38d9a9",
+			accent: "#63e6be",
+			thumb: "#e6fcf5",
+			thumbBorder: "rgba(99, 230, 190, 0.5)",
+			tick: "rgba(99, 230, 190, 0.38)",
+			text: "#96f2d7",
+			effect: "rgba(99, 230, 190, 0.85)"
+		}
+	},
+	{
+		id: "rose",
+		labelZh: "暮玫瑰",
+		labelEn: "Dusk Rose",
+		light: {
+			track: "#f5e4ea",
+			fill: "#e64980",
+			accent: "#d6336c",
+			thumb: "#ffffff",
+			thumbBorder: "rgba(214, 51, 108, 0.45)",
+			tick: "rgba(214, 51, 108, 0.34)",
+			text: "#c2255c",
+			effect: "rgba(240, 101, 149, 0.76)"
+		},
+		dark: {
+			track: "#352029",
+			fill: "#f783ac",
+			accent: "#faa2c1",
+			thumb: "#fff0f6",
+			thumbBorder: "rgba(250, 162, 193, 0.5)",
+			tick: "rgba(250, 162, 193, 0.4)",
+			text: "#fcc2d7",
+			effect: "rgba(250, 162, 193, 0.86)"
+		}
+	},
+	{
+		id: "violet",
+		labelZh: "暮紫",
+		labelEn: "Twilight Violet",
+		light: {
+			track: "#ece5f7",
+			fill: "#7950f2",
+			accent: "#6741d9",
+			thumb: "#ffffff",
+			thumbBorder: "rgba(103, 65, 217, 0.45)",
+			tick: "rgba(103, 65, 217, 0.35)",
+			text: "#5f3dc4",
+			effect: "rgba(151, 117, 250, 0.78)"
+		},
+		dark: {
+			track: "#292138",
+			fill: "#9775fa",
+			accent: "#b197fc",
+			thumb: "#f3f0ff",
+			thumbBorder: "rgba(177, 151, 252, 0.52)",
+			tick: "rgba(177, 151, 252, 0.4)",
+			text: "#d0bfff",
+			effect: "rgba(177, 151, 252, 0.86)"
+		}
+	}
+];
+const DEFAULT_GRADIENT_COLORS = [
+	"#4c6ef5",
+	"#9775fa",
+	"#f06595"
+];
+const VARIANTS = [
+	"compact",
+	"block",
+	"pill"
+];
+const DRAG_MODES = ["step", "smooth"];
+const THUMB_SHAPES = ["rounded", "circle"];
+const THUMB_SIZES = ["standard", "large"];
+const TICKS_MODES = [
+	"auto",
+	"always",
+	"ends",
+	"off"
+];
+const EFFECTS = [
+	"auto",
+	"none",
+	"flow",
+	"particles",
+	"heartbeat",
+	"matrix",
+	"gradient"
+];
+const PALETTE_IDS = [
+	"auto",
+	"mist",
+	"frost",
+	"rose",
+	"violet"
+];
+const TRAIL_LENGTHS = [
+	"short",
+	"medium",
+	"long"
+];
+const DEFAULT_SLIDER_CONFIG = {
+	enabled: false,
+	variant: "compact",
+	dragMode: "step",
+	thumbShape: "circle",
+	thumbSize: "standard",
+	ticks: "auto",
+	effect: "auto",
+	effectOptions: {
+		maxOnly: false,
+		speed: 1,
+		trail: true,
+		trailLength: "medium",
+		gradientColors: [],
+		gradientReverse: false
+	},
+	palette: "auto",
+	closeOnCommit: false,
+	keyboardDebounceMs: 200
+};
+function pickOne(value, allowed, fallback) {
+	return typeof value === "string" && allowed.includes(value) ? value : fallback;
+}
+function normalizeTicks(value, fallback) {
+	if (value === true) return "always";
+	if (value === false) return "off";
+	return pickOne(value, TICKS_MODES, fallback);
+}
+function clampSpeed(value) {
+	if (typeof value !== "number" || !Number.isFinite(value)) return 1;
+	return Math.min(3, Math.max(.25, value));
+}
+function sanitizeColor(value) {
+	if (typeof value !== "string") return void 0;
+	const trimmed = value.trim();
+	if (trimmed === "" || trimmed.length > 64 || /[;{}()<>]/.test(trimmed.replace(/rgba?\([^)]+\)|hsla?\([^)]+\)|var\([^)]+\)/gu, ""))) return void 0;
+	return trimmed;
+}
+function normalizeColors(input) {
+	if (input === void 0) return {};
+	const out = {};
+	for (const key of [
+		"track",
+		"fill",
+		"accent",
+		"thumb",
+		"thumbBorder",
+		"tick",
+		"text",
+		"effect"
+	]) {
+		const clean = sanitizeColor(input[key]);
+		if (clean !== void 0) out[key] = clean;
+	}
+	return out;
+}
+function resolveSliderConfig(input, base = DEFAULT_SLIDER_CONFIG) {
+	const enabled = typeof input === "boolean" ? input : input?.enabled ?? (input !== void 0 ? true : Boolean(base.enabled));
+	const overrides = typeof input === "object" && input !== null ? input : {};
+	const variant = pickOne(overrides.variant ?? base.variant, VARIANTS, "compact");
+	const dragMode = pickOne(overrides.dragMode ?? base.dragMode, DRAG_MODES, "step");
+	const thumbShape = pickOne(overrides.thumbShape ?? base.thumbShape, THUMB_SHAPES, "circle");
+	const thumbSize = pickOne(overrides.thumbSize ?? base.thumbSize, THUMB_SIZES, "standard");
+	const baseTicks = normalizeTicks(base.ticks, "auto");
+	const ticks = normalizeTicks(overrides.ticks, baseTicks);
+	const rawEffect = pickOne(overrides.effect ?? base.effect, EFFECTS, "auto");
+	const effect = rawEffect === "auto" ? variant === "pill" ? "particles" : "none" : rawEffect;
+	const baseFx = base.effectOptions ?? {};
+	const overrideFx = overrides.effectOptions ?? {};
+	const gradientColors = (overrideFx.gradientColors ?? baseFx.gradientColors ?? []).map((color) => sanitizeColor(color)).filter((color) => color !== void 0).slice(0, 6);
+	const paletteSource = overrides.palette ?? base.palette ?? "auto";
+	const paletteId = typeof paletteSource === "string" ? pickOne(paletteSource, PALETTE_IDS, "auto") : "auto";
+	const customColors = typeof paletteSource === "object" && paletteSource !== null ? normalizeColors(paletteSource) : {};
+	const rawDebounce = overrides.keyboardDebounceMs ?? base.keyboardDebounceMs ?? 200;
+	const keyboardDebounceMs = typeof rawDebounce === "number" && Number.isFinite(rawDebounce) && rawDebounce >= 0 ? Math.min(2e3, Math.round(rawDebounce)) : 200;
+	return {
+		enabled,
+		variant,
+		dragMode,
+		thumbShape,
+		thumbSize,
+		ticks,
+		effect,
+		rawEffect,
+		effectOptions: {
+			maxOnly: overrideFx.maxOnly ?? baseFx.maxOnly ?? false,
+			speed: clampSpeed(overrideFx.speed ?? baseFx.speed ?? 1),
+			trail: overrideFx.trail ?? baseFx.trail ?? true,
+			trailLength: pickOne(overrideFx.trailLength ?? baseFx.trailLength, TRAIL_LENGTHS, "medium"),
+			gradientColors,
+			gradientReverse: overrideFx.gradientReverse ?? baseFx.gradientReverse ?? false
+		},
+		paletteId,
+		customColors,
+		closeOnCommit: overrides.closeOnCommit ?? base.closeOnCommit ?? false,
+		keyboardDebounceMs
+	};
+}
+function resolveSliderPaletteColors(config, dark) {
+	const builtin = config.paletteId === "auto" ? void 0 : BUILTIN_SLIDER_PALETTES.find((item) => item.id === config.paletteId);
+	return {
+		...builtin ? dark ? builtin.dark : builtin.light : {},
+		...config.customColors
+	};
+}
+function ratioForIndex(index, count) {
+	if (count <= 1) return 0;
+	return Math.min(count - 1, Math.max(0, index)) / (count - 1);
+}
+function indexForRatio(ratio, count) {
+	if (count <= 1) return 0;
+	return Math.round(Math.min(1, Math.max(0, ratio)) * (count - 1));
+}
+function shouldShowTickLabel(mode, index, count, activeIndex) {
+	if (mode === "off") return false;
+	if (mode === "always") return true;
+	if (mode === "ends") return index === 0 || index === count - 1;
+	if (count <= 4) return true;
+	return index === 0 || index === count - 1 || index === activeIndex;
+}
+//#endregion
+//#region src/client/components/reasoning-slider.tsx
+function useIsDarkTheme() {
+	const [dark, setDark] = useState(() => typeof document !== "undefined" && document.body.hasAttribute("data-ds-dark-theme"));
+	useEffect(() => {
+		if (typeof document === "undefined" || typeof MutationObserver === "undefined") return;
+		const update = () => {
+			setDark(document.body.hasAttribute("data-ds-dark-theme"));
+		};
+		update();
+		const observer = new MutationObserver(update);
+		observer.observe(document.body, {
+			attributes: true,
+			attributeFilter: ["data-ds-dark-theme"]
+		});
+		return () => {
+			observer.disconnect();
+		};
+	}, []);
+	return dark;
+}
+function ReasoningSlider({ label, options, value, disabled = false, config, onCommit }) {
+	const dark = useIsDarkTheme();
+	const count = options.length;
+	const committedIndex = Math.max(0, options.findIndex((option) => option.effort === value));
+	const [dragging, setDragging] = useState(false);
+	const [dragRatio, setDragRatio] = useState(null);
+	const [pendingIndex, setPendingIndex] = useState(null);
+	const trackRef = useRef(null);
+	const debounceTimer = useRef(null);
+	const dragRatioRef = useRef(null);
+	useEffect(() => () => {
+		if (debounceTimer.current !== null) clearTimeout(debounceTimer.current);
+	}, []);
+	useEffect(() => {
+		setPendingIndex(null);
+	}, [committedIndex]);
+	if (count === 0) return null;
+	const activeIndex = dragging ? config.dragMode === "step" && dragRatio !== null ? indexForRatio(dragRatio, count) : committedIndex : pendingIndex ?? committedIndex;
+	const visualRatio = dragging && dragRatio !== null ? config.dragMode === "smooth" ? dragRatio : ratioForIndex(indexForRatio(dragRatio, count), count) : ratioForIndex(activeIndex, count);
+	const displayOption = options[activeIndex] ?? options[committedIndex] ?? options[0];
+	const palette = resolveSliderPaletteColors(config, dark);
+	const isMaxLevel = activeIndex === count - 1 && count > 1;
+	const effectActive = config.effect !== "none" && (!config.effectOptions.maxOnly || isMaxLevel) && visualRatio > 0;
+	const speedDuration = (baseSeconds) => `${(baseSeconds / config.effectOptions.speed).toFixed(2)}s`;
+	const gradientStops = config.effectOptions.gradientColors.length >= 2 ? config.effectOptions.gradientColors : DEFAULT_GRADIENT_COLORS;
+	const trailTransition = dragging && config.dragMode === "smooth" ? "none" : config.effectOptions.trail ? config.effectOptions.trailLength === "long" ? "320ms cubic-bezier(0.22, 1, 0.36, 1)" : config.effectOptions.trailLength === "short" ? "110ms ease-out" : "200ms cubic-bezier(0.22, 1, 0.36, 1)" : "none";
+	const styleVars = {
+		"--dsh-um-track": palette.track ?? "var(--dsw-alias-border-l2)",
+		"--dsh-um-fill": palette.fill ?? "var(--dsw-alias-state-business-primary)",
+		"--dsh-um-accent": palette.accent ?? palette.fill ?? "var(--dsw-alias-state-business-primary)",
+		"--dsh-um-thumb": palette.thumb ?? "var(--dsw-alias-bg-layer-1)",
+		"--dsh-um-thumb-border": palette.thumbBorder ?? "var(--dsw-alias-border-l4)",
+		"--dsh-um-tick": palette.tick ?? "var(--dsw-alias-label-tertiary)",
+		"--dsh-um-text": palette.text ?? "var(--dsw-alias-label-tertiary)",
+		"--dsh-um-effect": palette.effect ?? "rgba(255, 255, 255, 0.65)",
+		"--dsh-um-fx-duration": speedDuration(config.effect === "heartbeat" ? 1.5 : config.effect === "matrix" ? 1.3 : config.effect === "gradient" ? 3 : 2.2)
+	};
+	const commitIndex = (nextIndex) => {
+		const clamped = Math.min(count - 1, Math.max(0, nextIndex));
+		const option = options[clamped];
+		if (option === void 0) return;
+		setPendingIndex(clamped);
+		if (option.effort !== value) onCommit(option.effort);
+	};
+	const scheduleKeyboardCommit = (nextIndex) => {
+		const clamped = Math.min(count - 1, Math.max(0, nextIndex));
+		setPendingIndex(clamped);
+		if (debounceTimer.current !== null) clearTimeout(debounceTimer.current);
+		debounceTimer.current = setTimeout(() => {
+			debounceTimer.current = null;
+			commitIndex(clamped);
+		}, config.keyboardDebounceMs);
+	};
+	const ratioFromClientX = (clientX) => {
+		const rect = trackRef.current?.getBoundingClientRect();
+		if (!rect || rect.width <= 0) return ratioForIndex(committedIndex, count);
+		return Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
+	};
+	const onPointerDown = (event) => {
+		if (disabled || event.button !== 0) return;
+		event.preventDefault();
+		event.currentTarget.setPointerCapture(event.pointerId);
+		event.currentTarget.focus();
+		const nextRatio = ratioFromClientX(event.clientX);
+		dragRatioRef.current = nextRatio;
+		setDragging(true);
+		setDragRatio(nextRatio);
+	};
+	const onPointerMove = (event) => {
+		if (!dragging || disabled) return;
+		const nextRatio = ratioFromClientX(event.clientX);
+		dragRatioRef.current = nextRatio;
+		setDragRatio(nextRatio);
+	};
+	const finishDrag = (commit) => {
+		if (!dragging) return;
+		const finalRatio = dragRatioRef.current;
+		dragRatioRef.current = null;
+		setDragging(false);
+		setDragRatio(null);
+		if (commit && finalRatio !== null) commitIndex(indexForRatio(finalRatio, count));
+	};
+	const onSliderKeyDown = (event) => {
+		if (disabled) return;
+		const current = pendingIndex ?? committedIndex;
+		let next = null;
+		if (event.key === "ArrowRight" || event.key === "ArrowUp" || event.key === "PageUp") next = Math.min(count - 1, current + 1);
+		else if (event.key === "ArrowLeft" || event.key === "ArrowDown" || event.key === "PageDown") next = Math.max(0, current - 1);
+		else if (event.key === "Home") next = 0;
+		else if (event.key === "End") next = count - 1;
+		if (next === null) return;
+		event.preventDefault();
+		event.stopPropagation();
+		scheduleKeyboardCommit(next);
+	};
+	const trackHeightClass = config.variant === "block" ? "h-[22px] rounded-[6px]" : config.variant === "pill" ? "h-3 rounded-full" : "h-1.5 rounded-full";
+	const thumbSizePx = config.variant === "block" ? config.thumbSize === "large" ? 14 : 10 : config.thumbSize === "large" ? 18 : 14;
+	const thumbRadiusClass = config.thumbShape === "rounded" ? "rounded-[4px]" : "rounded-full";
+	const fillStyle = {
+		width: `${(visualRatio * 100).toFixed(2)}%`,
+		background: effectActive && config.effect === "gradient" ? `linear-gradient(90deg, ${gradientStops.join(", ")})` : "var(--dsh-um-fill)",
+		transition: trailTransition === "none" ? "none" : `width ${trailTransition}`
+	};
+	const thumbStyle = {
+		left: `${(visualRatio * 100).toFixed(2)}%`,
+		width: `${thumbSizePx}px`,
+		height: config.variant === "block" ? "16px" : `${thumbSizePx}px`,
+		background: "var(--dsh-um-thumb)",
+		borderColor: "var(--dsh-um-thumb-border)",
+		transition: trailTransition === "none" ? "none" : `left ${trailTransition}`
+	};
+	const effectOverlayClass = !effectActive || config.effect === "gradient" ? null : config.effect === "flow" ? "dsh-um-fx-flow" : config.effect === "particles" ? "dsh-um-fx-particles" : config.effect === "heartbeat" ? "dsh-um-fx-heartbeat" : "dsh-um-fx-matrix";
+	return /* @__PURE__ */ jsxs("div", {
+		className: "flex flex-col gap-1.5 px-2 pt-1.5 pb-2 select-none",
+		style: styleVars,
+		onMouseDown: (event) => {
+			event.stopPropagation();
+		},
+		children: [
+			/* @__PURE__ */ jsxs("div", {
+				className: "flex items-baseline justify-between gap-2 text-[13px] leading-5",
+				children: [/* @__PURE__ */ jsx("span", {
+					className: "flex-none text-(--dsw-alias-label-primary)",
+					children: label
+				}), /* @__PURE__ */ jsx("span", {
+					className: "min-w-0 truncate text-right text-xs font-medium tabular-nums",
+					style: { color: "var(--dsh-um-text)" },
+					children: displayOption.label
+				})]
+			}),
+			/* @__PURE__ */ jsxs("div", {
+				ref: trackRef,
+				role: "slider",
+				tabIndex: disabled ? -1 : 0,
+				"aria-label": label,
+				"aria-valuemin": 0,
+				"aria-valuemax": Math.max(0, count - 1),
+				"aria-valuenow": activeIndex,
+				"aria-valuetext": displayOption.label,
+				"aria-disabled": disabled,
+				className: "relative flex h-6 cursor-pointer items-center outline-none focus-visible:ring-2 focus-visible:ring-(--dsw-alias-state-business-primary) focus-visible:rounded-[var(--dsw-radius-md)] aria-[disabled=true]:cursor-default aria-[disabled=true]:opacity-50",
+				onPointerDown,
+				onPointerMove,
+				onPointerUp: () => {
+					finishDrag(true);
+				},
+				onPointerCancel: () => {
+					finishDrag(false);
+				},
+				onKeyDown: onSliderKeyDown,
+				children: [/* @__PURE__ */ jsxs("div", {
+					className: `relative w-full overflow-hidden ${trackHeightClass}`,
+					style: { background: "var(--dsh-um-track)" },
+					children: [/* @__PURE__ */ jsx("div", {
+						className: `relative h-full ${effectActive && config.effect === "gradient" ? `dsh-um-fx-gradient${config.effectOptions.gradientReverse ? " dsh-um-fx-gradient-reverse" : ""}` : ""}`,
+						style: fillStyle,
+						children: effectOverlayClass !== null && /* @__PURE__ */ jsx("span", { className: `pointer-events-none absolute inset-0 ${effectOverlayClass}` })
+					}), count > 1 && options.map((option, index) => {
+						return /* @__PURE__ */ jsx("span", {
+							className: "pointer-events-none absolute top-1/2 size-1 -translate-x-1/2 -translate-y-1/2 rounded-full transition-opacity duration-150",
+							style: {
+								left: `${(ratioForIndex(index, count) * 100).toFixed(2)}%`,
+								background: index <= activeIndex ? "rgba(255, 255, 255, 0.72)" : "var(--dsh-um-tick)",
+								opacity: index === 0 || index === count - 1 ? 0 : .75
+							}
+						}, option.key);
+					})]
+				}), /* @__PURE__ */ jsx("span", {
+					className: `pointer-events-none absolute top-1/2 -translate-x-1/2 -translate-y-1/2 border border-solid shadow-xs ${thumbRadiusClass}`,
+					style: thumbStyle
+				})]
+			}),
+			config.ticks !== "off" && count > 1 && /* @__PURE__ */ jsx("div", {
+				className: "flex items-center justify-between gap-1 text-[10px] leading-3.5",
+				children: options.map((option, index) => {
+					const visible = shouldShowTickLabel(config.ticks, index, count, activeIndex);
+					const active = index === activeIndex;
+					return /* @__PURE__ */ jsx("button", {
+						type: "button",
+						tabIndex: -1,
+						disabled,
+						className: `min-w-0 cursor-pointer truncate border-0 bg-transparent p-0 text-[10px] leading-3.5 outline-none transition-colors disabled:cursor-default ${visible ? "opacity-100" : "pointer-events-none opacity-0"} ${active ? "font-medium text-(--dsw-alias-label-primary)" : "text-(--dsw-alias-label-tertiary) hover:text-(--dsw-alias-label-secondary)"}`,
+						style: active && palette.text ? { color: palette.text } : void 0,
+						onClick: (event) => {
+							event.stopPropagation();
+							if (!disabled) commitIndex(index);
+						},
+						children: option.label
+					}, option.key);
+				})
+			})
+		]
+	});
+}
+//#endregion
+//#region src/client/components/variant-badges.tsx
+const MULTIPLIER_TONE_CLASS = {
+	discount: "border-[color-mix(in_srgb,var(--dsw-alias-state-success-primary,#1a7f37)_40%,transparent)] text-[var(--dsw-alias-state-success-primary,#1a7f37)]",
+	neutral: "border-[color-mix(in_srgb,var(--dsw-alias-label-tertiary)_40%,transparent)] text-(--dsw-alias-label-tertiary)",
+	surcharge: "border-[color-mix(in_srgb,var(--dsw-alias-state-warn-label,#9a6700)_40%,transparent)] text-[var(--dsw-alias-state-warn-label,#9a6700)]"
+};
+function VariantTagChip({ tag }) {
+	return /* @__PURE__ */ jsx("span", {
+		className: "flex-none rounded-[4px] bg-[hsl(var(--tag-hue)_70%_45%/12%)] px-[5px] text-[10px] leading-4 font-medium whitespace-nowrap text-[hsl(var(--tag-hue)_62%_36%)] [body[data-ds-dark-theme]_&]:bg-[hsl(var(--tag-hue)_70%_60%/18%)] [body[data-ds-dark-theme]_&]:text-[hsl(var(--tag-hue)_75%_76%)]",
+		style: { "--tag-hue": tag.hue },
+		children: tag.text
+	});
+}
+function MultiplierChip({ multiplier }) {
+	return /* @__PURE__ */ jsx("span", {
+		className: `flex-none rounded-full border border-solid px-1.5 text-[10px] leading-[15px] whitespace-nowrap tabular-nums ${MULTIPLIER_TONE_CLASS[multiplier.tone]}`,
+		children: multiplier.label
+	});
+}
+function VariantRowContent({ modelName, parsed, multiplier, badge, showLabels = true, showRatio = true, fallbackText }) {
+	const hasVariant = parsed.variantText !== void 0;
+	const labelText = hasVariant ? parsed.groupName : fallbackText ?? modelName;
+	return /* @__PURE__ */ jsxs("span", {
+		className: "inline-flex max-w-full min-w-0 items-center gap-1 whitespace-nowrap",
+		children: [
+			hasVariant && showLabels && parsed.tags.map((tag, index) => /* @__PURE__ */ jsx(VariantTagChip, { tag }, `${tag.text}-${index}`)),
+			labelText !== "" && /* @__PURE__ */ jsx("span", {
+				className: "min-w-0 truncate text-[13px] leading-[18px] font-normal text-inherit",
+				children: labelText
+			}),
+			showRatio && multiplier !== void 0 && /* @__PURE__ */ jsx(MultiplierChip, { multiplier }),
+			badge !== void 0 && /* @__PURE__ */ jsx(Tag, {
+				className: "flex-none",
+				tone: badge.tone,
+				children: badge.text
+			})
+		]
+	});
+}
+function TriggerModelContent({ parsed, multiplier, badge, showLabels = true, showRatio = true }) {
+	return /* @__PURE__ */ jsxs("span", {
+		className: "inline-flex max-w-full min-w-0 items-center gap-1 whitespace-nowrap align-baseline",
+		children: [
+			badge !== void 0 && /* @__PURE__ */ jsx(Tag, {
+				className: "flex-none",
+				tone: badge.tone,
+				children: badge.text
+			}),
+			/* @__PURE__ */ jsx("span", {
+				className: "min-w-0 truncate",
+				children: parsed.baseName
+			}),
+			showLabels && parsed.tags.map((tag, index) => /* @__PURE__ */ jsx(VariantTagChip, { tag }, `${tag.text}-${index}`)),
+			showRatio && multiplier !== void 0 && /* @__PURE__ */ jsx(MultiplierChip, { multiplier })
+		]
+	});
+}
+//#endregion
+//#region src/client/host-model.ts
+const EMPTY_CATALOG = {
+	groups: [],
+	failures: []
+};
+let snapshot = {
+	catalog: null,
+	defaultSelection: null,
+	loading: false,
+	error: null,
+	saving: null
+};
+const listeners$1 = /* @__PURE__ */ new Set();
+let inflightLoad = null;
+function publish(next) {
+	snapshot = next;
+	for (const listener of listeners$1) listener();
+}
+function subscribe(listener) {
+	listeners$1.add(listener);
+	return () => {
+		listeners$1.delete(listener);
+	};
+}
+async function fetchJson(url, init) {
+	const response = await fetch(url, {
+		credentials: "same-origin",
+		...init,
+		headers: {
+			accept: "application/json",
+			...init?.body ? { "content-type": "application/json" } : {},
+			...init?.headers
+		}
+	});
+	if (!response.ok) {
+		let message = `HTTP ${response.status}`;
+		try {
+			const payload = await response.json();
+			if (typeof payload.message === "string" && payload.message !== "") message = payload.message;
+		} catch {}
+		throw new Error(message);
+	}
+	return response.json();
+}
+async function refreshHostModelData(includeDefault) {
+	if (inflightLoad !== null) return inflightLoad;
+	publish({
+		...snapshot,
+		loading: true,
+		error: null
+	});
+	const task = (async () => {
+		try {
+			const catalog = await fetchJson("/api/unified-model/catalog");
+			let defaultSelection = snapshot.defaultSelection ?? catalog.default ?? null;
+			if (includeDefault) try {
+				defaultSelection = (await fetchJson("/api/unified-model/default")).selection;
+			} catch {
+				defaultSelection = catalog.default ?? defaultSelection;
+			}
+			publish({
+				...snapshot,
+				catalog,
+				defaultSelection,
+				loading: false,
+				error: null
+			});
+		} catch (error) {
+			publish({
+				...snapshot,
+				loading: false,
+				error: error instanceof Error ? error.message : String(error)
+			});
+		} finally {
+			inflightLoad = null;
+		}
+	})();
+	inflightLoad = task;
+	return task;
+}
+async function saveHostDefaultModel(selection) {
+	publish({
+		...snapshot,
+		saving: selection,
+		error: null
+	});
+	try {
+		const result = await fetchJson("/api/unified-model/default", {
+			method: "PATCH",
+			body: JSON.stringify(selection)
+		});
+		publish({
+			...snapshot,
+			defaultSelection: result.selection,
+			catalog: snapshot.catalog ? {
+				...snapshot.catalog,
+				default: result.selection
+			} : snapshot.catalog,
+			saving: null,
+			error: null
+		});
+		return true;
+	} catch (error) {
+		publish({
+			...snapshot,
+			saving: null,
+			error: error instanceof Error ? error.message : String(error)
+		});
+		return false;
+	}
+}
+function useHostModelState(enabledCatalog, enabledDefault) {
+	const state = useSyncExternalStore(subscribe, () => snapshot, () => snapshot);
+	const [requested, setRequested] = useState(false);
+	useEffect(() => {
+		if (!enabledCatalog && !enabledDefault) return;
+		if (requested && state.catalog !== null && (!enabledDefault || state.defaultSelection !== null)) return;
+		setRequested(true);
+		refreshHostModelData(enabledDefault);
+	}, [
+		enabledCatalog,
+		enabledDefault,
+		requested,
+		state.catalog,
+		state.defaultSelection
+	]);
+	const reload = useCallback(() => {
+		refreshHostModelData(enabledDefault);
+	}, [enabledDefault]);
+	return {
+		catalog: state.catalog ?? EMPTY_CATALOG,
+		defaultSelection: state.defaultSelection,
+		loading: state.loading,
+		error: state.error,
+		saving: state.saving,
+		reload,
+		saveDefault: saveHostDefaultModel
+	};
+}
+//#endregion
+//#region src/client/locale.ts
+const LOCALE_DICTS = {
+	zh: {
+		providerAccount: "DeepSeek 账号",
+		triggerFallback: "请选择模型",
+		triggerUnset: "未设置（跟随 DSH 默认）",
+		triggerLoading: "正在加载模型…",
+		triggerAria: "选择模型，当前 {model}",
+		triggerAriaEffort: "选择模型，当前 {model}，推理等级 {effort}",
+		menuAria: "模型、分组与推理等级",
+		menuModel: "模型",
+		menuGroup: "分组",
+		menuEffort: "推理等级",
+		effortDefault: "Default",
+		statusLoading: "正在刷新模型列表…",
+		searchPlaceholder: "搜索模型…",
+		searchClear: "清除搜索",
+		searchEmpty: "没有匹配的模型。",
+		emptyModels: "暂无可用模型",
+		emptyProviders: "当前模型暂无可用分组",
+		emptyEfforts: "当前模型未提供推理等级。",
+		retry: "重新加载",
+		groupFailed: "{name} 加载失败：{message}",
+		settingsSectionLabel: "模型选择器",
+		settingsTitle: "统一模型选择器",
+		settingsDescription: "配置主对话模型选择器接管以及思考强度滑条的外观、拖动与动效。",
+		settingsTakeover: "接管主对话模型选择器",
+		settingsTakeoverHelp: "开启后使用统一模型选择器替换主对话输入栏的默认模型按钮（默认关闭）。",
+		settingsSliderEnabled: "启用思考强度滑条",
+		settingsSliderEnabledHelp: "在主对话和默认开启滑条的界面中，将「推理等级」菜单替换为内联离散滑条。",
+		settingsSliderVariant: "外观样式",
+		settingsVariantCompact: "紧凑",
+		settingsVariantBlock: "块面",
+		settingsVariantPill: "胶囊",
+		settingsDragMode: "拖动方式",
+		settingsDragStep: "逐档吸附",
+		settingsDragSmooth: "平滑跟手",
+		settingsThumbShape: "拇指形状",
+		settingsThumbCircle: "圆形",
+		settingsThumbRounded: "圆角方",
+		settingsThumbSize: "拇指大小",
+		settingsSizeStandard: "标准",
+		settingsSizeLarge: "大号",
+		settingsTicks: "刻度标签",
+		settingsTicksAuto: "自动",
+		settingsTicksAlways: "全部显示",
+		settingsTicksEnds: "仅两端",
+		settingsTicksOff: "隐藏",
+		settingsEffect: "动效",
+		settingsEffectAuto: "跟随外观",
+		settingsEffectNone: "关闭",
+		settingsEffectFlow: "流光场",
+		settingsEffectParticles: "密度粒子",
+		settingsEffectHeartbeat: "心跳",
+		settingsEffectMatrix: "字符点阵",
+		settingsEffectGradient: "渐变",
+		settingsEffectMaxOnly: "仅最高档启用动效",
+		settingsEffectTrail: "启用滑动尾迹",
+		settingsEffectSpeed: "动效速度",
+		settingsPalette: "主题配色",
+		settingsPaletteAuto: "跟随主题",
+		settingsPreview: "实时预览",
+		settingsReset: "恢复默认"
+	},
+	en: {
+		providerAccount: "DeepSeek Account",
+		triggerFallback: "Select model",
+		triggerUnset: "Not set (uses DSH default)",
+		triggerLoading: "Loading models…",
+		triggerAria: "Select model, current {model}",
+		triggerAriaEffort: "Select model, current {model}, reasoning effort {effort}",
+		menuAria: "Model, group, and reasoning effort",
+		menuModel: "Model",
+		menuGroup: "Group",
+		menuEffort: "Effort",
+		effortDefault: "Default",
+		statusLoading: "Refreshing model list…",
+		searchPlaceholder: "Search models…",
+		searchClear: "Clear search",
+		searchEmpty: "No matching models.",
+		emptyModels: "No models available.",
+		emptyProviders: "No groups available for this model.",
+		emptyEfforts: "This model provides no reasoning effort levels.",
+		retry: "Reload",
+		groupFailed: "{name} failed to load: {message}",
+		settingsSectionLabel: "Model selector",
+		settingsTitle: "Unified model selector",
+		settingsDescription: "Configure composer model selector takeover and reasoning effort slider appearance, feel, and effects.",
+		settingsTakeover: "Take over composer model selector",
+		settingsTakeoverHelp: "Replace the built-in conversation input model picker with the unified model selector (off by default).",
+		settingsSliderEnabled: "Enable reasoning effort slider",
+		settingsSliderEnabledHelp: "Replace the effort submenu row with an inline discrete reasoning effort slider.",
+		settingsSliderVariant: "Appearance",
+		settingsVariantCompact: "Compact",
+		settingsVariantBlock: "Block",
+		settingsVariantPill: "Pill",
+		settingsDragMode: "Drag feel",
+		settingsDragStep: "Stepped",
+		settingsDragSmooth: "Smooth",
+		settingsThumbShape: "Thumb shape",
+		settingsThumbCircle: "Circle",
+		settingsThumbRounded: "Rounded square",
+		settingsThumbSize: "Thumb size",
+		settingsSizeStandard: "Standard",
+		settingsSizeLarge: "Large",
+		settingsTicks: "Tick labels",
+		settingsTicksAuto: "Auto",
+		settingsTicksAlways: "Always",
+		settingsTicksEnds: "Ends only",
+		settingsTicksOff: "Hidden",
+		settingsEffect: "Effect",
+		settingsEffectAuto: "Follow style",
+		settingsEffectNone: "Off",
+		settingsEffectFlow: "Flow field",
+		settingsEffectParticles: "Density particles",
+		settingsEffectHeartbeat: "Heartbeat",
+		settingsEffectMatrix: "Dot matrix",
+		settingsEffectGradient: "Gradient",
+		settingsEffectMaxOnly: "Only at highest effort",
+		settingsEffectTrail: "Enable motion trail",
+		settingsEffectSpeed: "Effect speed",
+		settingsPalette: "Palette",
+		settingsPaletteAuto: "Follow theme",
+		settingsPreview: "Live preview",
+		settingsReset: "Reset defaults"
+	}
+};
+function detectLocale(preferred = "auto") {
+	if (preferred === "zh" || preferred === "en") return preferred;
+	if (typeof document !== "undefined") {
+		if ((document.documentElement.lang || navigator.language || "").toLowerCase().startsWith("zh")) return "zh";
+	} else if (typeof navigator !== "undefined" && navigator.language.toLowerCase().startsWith("zh")) return "zh";
+	return "en";
+}
+function translate(locale, key, params) {
+	const template = LOCALE_DICTS[locale][key];
+	if (!params) return template;
+	return template.replace(/\{(\w+)\}/gu, (_, name) => String(params[name] ?? ""));
+}
+//#endregion
+//#region src/client/preferences.ts
+const STORAGE_KEY = "dsh-unified-model:preferences:v1";
+const DEFAULT_PREFERENCES = {
+	takeoverComposer: false,
+	slider: { ...DEFAULT_SLIDER_CONFIG }
+};
+const listeners = /* @__PURE__ */ new Set();
+let cached = null;
+function readStorage() {
+	if (typeof window === "undefined" || typeof window.localStorage === "undefined") return DEFAULT_PREFERENCES;
+	try {
+		const raw = window.localStorage.getItem(STORAGE_KEY);
+		if (!raw) return DEFAULT_PREFERENCES;
+		const parsed = JSON.parse(raw);
+		return {
+			takeoverComposer: parsed.takeoverComposer === true,
+			slider: {
+				...DEFAULT_SLIDER_CONFIG,
+				...typeof parsed.slider === "object" && parsed.slider !== null ? parsed.slider : {}
+			}
+		};
+	} catch {
+		return DEFAULT_PREFERENCES;
+	}
+}
+function getPreferences() {
+	if (cached === null) cached = readStorage();
+	return cached;
+}
+function setPreferences(next) {
+	cached = next;
+	if (typeof window !== "undefined" && typeof window.localStorage !== "undefined") try {
+		window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+	} catch {}
+	for (const listener of listeners) listener();
+}
+function updatePreferences(updater) {
+	setPreferences(updater(getPreferences()));
+}
+function resetPreferences() {
+	setPreferences(DEFAULT_PREFERENCES);
+}
+function subscribePreferences(listener) {
+	listeners.add(listener);
+	return () => {
+		listeners.delete(listener);
+	};
+}
+function useUnifiedModelPreferences() {
+	return useSyncExternalStore(subscribePreferences, getPreferences, () => DEFAULT_PREFERENCES);
+}
+//#endregion
+//#region src/utils/model-label.ts
+const VARIANT_SEPARATOR = " @ ";
+const TAG_HUES = [
+	350,
+	160,
+	258,
+	199,
+	38,
+	189,
+	292,
+	239,
+	173,
+	84,
+	25,
+	330
+];
+const KEYWORD_MULTIPLIER_RE = /倍率\s*(?:[:：=]\s*)?(\d+(?:\.\d+)?)\s*[x×](?![\da-z])/iu;
+const BARE_MULTIPLIER_RE = /(?<![\w.-])(\d+(?:\.\d+)?)[x×](?![\da-z])/iu;
+function tagHueFor(tag) {
+	const normalized = tag.trim();
+	let hash = 0;
+	for (const char of normalized) hash = (hash * 31 + (char.codePointAt(0) ?? 0)) % 100003;
+	return TAG_HUES[hash % TAG_HUES.length];
+}
+function parseVariantTags(variantText) {
+	const tags = [];
+	let rest = variantText.trim();
+	while (rest.startsWith("[")) {
+		const end = rest.indexOf("]");
+		if (end === -1) break;
+		const text = rest.slice(1, end).trim();
+		if (text === "") break;
+		tags.push({
+			text,
+			hue: tagHueFor(text)
+		});
+		rest = rest.slice(end + 1);
+	}
+	return {
+		tags,
+		groupName: rest.trim()
+	};
+}
+function atSeparatorLabelRecognizer(name) {
+	const at = name.lastIndexOf(VARIANT_SEPARATOR);
+	if (at <= 0) return void 0;
+	const baseName = name.slice(0, at).trim();
+	const variantText = name.slice(at + 3).trim();
+	if (baseName === "" || variantText === "") return void 0;
+	const { tags, groupName } = parseVariantTags(variantText);
+	return {
+		baseName,
+		variantText,
+		tags,
+		groupName
+	};
+}
+const DEFAULT_LABEL_RECOGNIZERS = [atSeparatorLabelRecognizer];
+function parseModelLabel(name, recognizers = DEFAULT_LABEL_RECOGNIZERS) {
+	for (const recognize of recognizers) {
+		const parsed = recognize(name);
+		if (parsed !== void 0) return parsed;
+	}
+	return {
+		baseName: name,
+		tags: [],
+		groupName: ""
+	};
+}
+function buildMultiplier(rawNumber) {
+	const value = Number(rawNumber);
+	if (!Number.isFinite(value) || value < 0) return void 0;
+	const tone = value < 1 ? "discount" : value > 1 ? "surcharge" : "neutral";
+	return {
+		value,
+		label: `${value}x`,
+		tone
+	};
+}
+function keywordMultiplierRecognizer(text) {
+	const match = KEYWORD_MULTIPLIER_RE.exec(text);
+	return match?.[1] === void 0 ? void 0 : buildMultiplier(match[1]);
+}
+function bareMultiplierRecognizer(text) {
+	const match = BARE_MULTIPLIER_RE.exec(text);
+	return match?.[1] === void 0 ? void 0 : buildMultiplier(match[1]);
+}
+const DEFAULT_MULTIPLIER_RECOGNIZERS = [keywordMultiplierRecognizer, bareMultiplierRecognizer];
+function parseMultiplierFromText(text, recognizers = DEFAULT_MULTIPLIER_RECOGNIZERS) {
+	if (text === void 0 || text.trim() === "") return void 0;
+	for (const recognize of recognizers) {
+		const parsed = recognize(text);
+		if (parsed !== void 0) return parsed;
+	}
+}
+function parseModelMultiplier(source, recognizers = DEFAULT_MULTIPLIER_RECOGNIZERS) {
+	return parseMultiplierFromText(source.description, recognizers) ?? parseMultiplierFromText(source.badgeText, recognizers);
+}
+function normalizeModelMergeKey(baseName) {
+	return baseName.trim().replace(/\s+/gu, " ").toLowerCase();
+}
+function resolveBadgeText(text, isZh) {
+	if (typeof text === "string") return text;
+	return (isZh ? text.zh : text.en) ?? text.en ?? text.zh ?? Object.values(text)[0] ?? "";
+}
+function mergeCatalogModels(providers, options = {}) {
+	const resolveBadge = options.resolveBadgeText ?? ((text) => resolveBadgeText(text, true));
+	const labelRecognizers = options.labelRecognizers ?? DEFAULT_LABEL_RECOGNIZERS;
+	const multiplierRecognizers = options.multiplierRecognizers ?? DEFAULT_MULTIPLIER_RECOGNIZERS;
+	const buckets = /* @__PURE__ */ new Map();
+	for (const provider of providers) for (const model of provider.models) {
+		const parsed = parseModelLabel(model.name, labelRecognizers);
+		const badgeText = model.badge === void 0 ? void 0 : resolveBadge(model.badge.text);
+		const fromDescription = parseMultiplierFromText(model.description, multiplierRecognizers);
+		const fromBadge = fromDescription === void 0 ? parseMultiplierFromText(badgeText, multiplierRecognizers) : void 0;
+		const multiplier = fromDescription ?? fromBadge;
+		const entry = {
+			provider,
+			model,
+			parsed,
+			...multiplier === void 0 ? {} : { multiplier },
+			multiplierFromBadge: fromDescription === void 0 && fromBadge !== void 0
+		};
+		const normalized = normalizeModelMergeKey(parsed.baseName);
+		const key = normalized === "" ? `${provider.id}\0${model.id}` : normalized;
+		let bucket = buckets.get(key);
+		if (bucket === void 0) {
+			bucket = {
+				name: parsed.baseName,
+				variants: [],
+				providerBuckets: /* @__PURE__ */ new Map()
+			};
+			buckets.set(key, bucket);
+		}
+		bucket.variants.push(entry);
+		let providerBucket = bucket.providerBuckets.get(provider.id);
+		if (providerBucket === void 0) {
+			providerBucket = {
+				provider,
+				variants: []
+			};
+			bucket.providerBuckets.set(provider.id, providerBucket);
+		}
+		providerBucket.variants.push(entry);
+	}
+	return [...buckets.entries()].map(([key, bucket]) => ({
+		key,
+		name: bucket.name,
+		variants: bucket.variants,
+		providers: [...bucket.providerBuckets.values()]
+	}));
+}
+//#endregion
+//#region src/client/components/model-select.tsx
+function orderModelProviders(groups) {
+	return [...groups].sort((left, right) => (left.id === "deepseek-account" ? 0 : left.id === "deepseek-official" ? 1 : 2) - (right.id === "deepseek-account" ? 0 : right.id === "deepseek-official" ? 1 : 2));
+}
+function ModelSelect({ default: useDefaultModel = false, catalog: catalogProp, value: valueProp, pending: pendingProp = null, disabled = false, loading: loadingProp = false, error: errorProp = null, onReload: onReloadProp, onSelect: onSelectProp, showLabels = true, showRatio = true, reasoningSlider = false, labelRecognizers, multiplierRecognizers, triggerVariant = "button", locale: localeProp = "auto", className }) {
+	const resolvedLocale = detectLocale(localeProp);
+	const isZh = resolvedLocale === "zh";
+	const t = (key, params) => translate(resolvedLocale, key, params);
+	const preferences = useUnifiedModelPreferences();
+	const sliderConfig = useMemo(() => {
+		if (reasoningSlider === false) return resolveSliderConfig(false, preferences.slider);
+		if (reasoningSlider === true) return resolveSliderConfig({ enabled: true }, preferences.slider);
+		return resolveSliderConfig(reasoningSlider, preferences.slider);
+	}, [reasoningSlider, preferences.slider]);
+	const needsHostCatalog = catalogProp === void 0;
+	const host = useHostModelState(needsHostCatalog, useDefaultModel);
+	const catalog = catalogProp ?? host.catalog ?? EMPTY_CATALOG;
+	const current = useDefaultModel ? valueProp !== void 0 ? valueProp : host.defaultSelection : valueProp ?? null;
+	const pending = pendingProp ?? (useDefaultModel ? host.saving : null);
+	const loading = loadingProp || needsHostCatalog && host.loading;
+	const error = errorProp ?? (needsHostCatalog || useDefaultModel ? host.error : null);
+	const onReload = onReloadProp ?? host.reload;
+	const [open, setOpen] = useState(false);
+	const [pane, setPane] = useState("root");
+	const [providerOrigin, setProviderOrigin] = useState("model");
+	const [query, setQuery] = useState("");
+	const [selectedModelKey, setSelectedModelKey] = useState(null);
+	const [highlightedIndex, setHighlightedIndex] = useState(null);
+	const [selectionFocus, setSelectionFocus] = useState(false);
+	const rootRef = useRef(null);
+	const triggerRef = useRef(null);
+	const searchRef = useRef(null);
+	const menuRef = useRef(null);
+	const providerGroupsRef = useRef(null);
+	const itemRefs = useRef([]);
+	const id = useId();
+	const anchorName = `--dsh-um-${id.replaceAll(":", "")}`;
+	const accountProviderName = t("providerAccount");
+	const groups = useMemo(() => orderModelProviders(catalog.groups).map((group) => ({
+		...group,
+		displayName: group.id === "deepseek-account" ? accountProviderName : group.name
+	})), [catalog.groups, accountProviderName]);
+	const mergedModels = useMemo(() => mergeCatalogModels(groups, {
+		resolveBadgeText: (text) => resolveBadgeText(text, isZh),
+		...labelRecognizers === void 0 ? {} : { labelRecognizers },
+		...multiplierRecognizers === void 0 ? {} : { multiplierRecognizers }
+	}), [
+		groups,
+		isZh,
+		labelRecognizers,
+		multiplierRecognizers
+	]);
+	const currentMatch = useMemo(() => {
+		if (current === null) return void 0;
+		for (const modelGroup of mergedModels) {
+			const variant = modelGroup.variants.find((item) => item.provider.id === current.provider && item.model.id === current.model);
+			if (variant !== void 0) return {
+				modelGroup,
+				variant
+			};
+		}
+	}, [current, mergedModels]);
+	const currentModelKey = currentMatch?.modelGroup.key;
+	const currentVariant = currentMatch?.variant;
+	const showSearch = mergedModels.length > 4;
+	const filteredModels = useMemo(() => rankByName(mergedModels, showSearch ? query.trim() : ""), [
+		mergedModels,
+		query,
+		showSearch
+	]);
+	const activeModelGroup = useMemo(() => {
+		const key = selectedModelKey ?? currentModelKey ?? null;
+		if (key === null) return void 0;
+		return mergedModels.find((group) => group.key === key);
+	}, [
+		mergedModels,
+		selectedModelKey,
+		currentModelKey
+	]);
+	const currentVisibleIndex = currentModelKey === void 0 ? -1 : filteredModels.findIndex((group) => group.key === currentModelKey);
+	const activeModelIndex = Math.min(highlightedIndex ?? Math.max(0, currentVisibleIndex), filteredModels.length - 1);
+	const reasoning = currentVariant?.model.reasoning;
+	const effectiveEffort = current?.reasoningEffort ?? reasoning?.defaultEffort;
+	const effortLabel = currentVariant === void 0 || reasoning === void 0 ? void 0 : effectiveEffort === void 0 ? t("effortDefault") : reasoning.efforts.find((level) => level.id === effectiveEffort)?.name ?? effectiveEffort;
+	const effortChoices = useMemo(() => reasoning === void 0 ? [] : [...reasoning.defaultEffort === void 0 ? [{
+		key: "provider-default",
+		effort: void 0,
+		label: t("effortDefault")
+	}] : [], ...reasoning.efforts.map((effort) => ({
+		key: `effort:${effort.id}`,
+		effort: effort.id,
+		label: effort.name
+	}))], [reasoning, resolvedLocale]);
+	const busy = pending !== null;
+	const paneFocus = useRef(null);
+	const previousShowSearch = useRef(showSearch);
+	useEffect(() => {
+		if (!open) return;
+		const closeOutside = (event) => {
+			if (rootRef.current?.contains(event.target) === true) return;
+			if (menuRef.current?.contains(event.target) === true) return;
+			setOpen(false);
+		};
+		document.addEventListener("mousedown", closeOutside);
+		return () => {
+			document.removeEventListener("mousedown", closeOutside);
+		};
+	}, [open]);
+	useLayoutEffect(() => {
+		if (!showSearch) {
+			setQuery("");
+			setHighlightedIndex(null);
+		}
+	}, [showSearch]);
+	useEffect(() => {
+		const changedSearchMode = previousShowSearch.current !== showSearch;
+		previousShowSearch.current = showSearch;
+		const intent = paneFocus.current ?? (changedSearchMode && pane === "model" ? { kind: "drill" } : null);
+		paneFocus.current = null;
+		if (!open || intent === null) return;
+		if (intent.kind === "model-row") {
+			const target = intent.index >= 0 ? itemRefs.current[intent.index] : void 0;
+			if (target !== null && target !== void 0 && !target.disabled) {
+				target.focus();
+				return;
+			}
+			if (showSearch && !isMobileDevice()) {
+				searchRef.current?.focus();
+				return;
+			}
+			(itemRefs.current.find((item) => item !== null && !item.disabled) ?? triggerRef.current)?.focus();
+			return;
+		}
+		if (intent.kind === "drill") {
+			if (pane === "model" && showSearch && !isMobileDevice()) {
+				searchRef.current?.focus();
+				return;
+			}
+			(menuRef.current?.querySelector("[role=\"menuitemradio\"][aria-checked=\"true\"]:not([disabled]), [role=\"menuitem\"][data-current]:not([disabled])") ?? itemRefs.current.find((item) => item !== null && !item.disabled) ?? triggerRef.current)?.focus();
+			return;
+		}
+		(menuRef.current?.querySelector(`button[data-root-cell="${intent.target}"]:not([disabled])`) ?? itemRefs.current[0] ?? triggerRef.current)?.focus();
+	}, [
+		open,
+		pane,
+		showSearch
+	]);
+	useEffect(() => {
+		const viewport = providerGroupsRef.current;
+		if (viewport === null) return;
+		return observeStickyMenuGroups(viewport);
+	}, [
+		open,
+		pane,
+		activeModelGroup
+	]);
+	useLayoutEffect(() => {
+		if (open && pane === "model" && activeModelIndex >= 0) itemRefs.current[activeModelIndex]?.scrollIntoView({ block: "nearest" });
+	}, [
+		open,
+		pane,
+		activeModelIndex,
+		filteredModels
+	]);
+	const show = () => {
+		setSelectionFocus(false);
+		triggerRef.current?.focus();
+		setQuery("");
+		setSelectedModelKey(null);
+		setHighlightedIndex(null);
+		if (currentVariant === void 0) paneFocus.current = { kind: "drill" };
+		setPane(currentVariant === void 0 ? "model" : "root");
+		setOpen(true);
+	};
+	const changeQuery = (next) => {
+		setQuery(next);
+		setHighlightedIndex(0);
+	};
+	const close = (restoreFocus = false) => {
+		setOpen(false);
+		setPane("root");
+		setSelectedModelKey(null);
+		if (restoreFocus) queueMicrotask(() => {
+			triggerRef.current?.focus();
+		});
+	};
+	const closeAfterSelection = () => {
+		setSelectionFocus(true);
+		close(true);
+	};
+	const drill = (next) => {
+		setQuery("");
+		setSelectedModelKey(null);
+		setHighlightedIndex(null);
+		paneFocus.current = { kind: "drill" };
+		setPane(next);
+	};
+	const openProviders = (modelKey, origin) => {
+		setProviderOrigin(origin);
+		setSelectedModelKey(modelKey);
+		paneFocus.current = { kind: "drill" };
+		setPane("provider");
+	};
+	const backToModel = () => {
+		const index = selectedModelKey === null ? -1 : filteredModels.findIndex((group) => group.key === selectedModelKey);
+		if (index >= 0) setHighlightedIndex(index);
+		paneFocus.current = {
+			kind: "model-row",
+			index
+		};
+		setPane("model");
+	};
+	const backToRoot = (target) => {
+		paneFocus.current = {
+			kind: "root-cell",
+			target
+		};
+		setPane("root");
+	};
+	const dispatchSelect = async (selection) => {
+		if (useDefaultModel) {
+			if (!await host.saveDefault(selection)) return false;
+			if (onSelectProp !== void 0) return await onSelectProp(selection) !== false;
+			return true;
+		}
+		if (onSelectProp === void 0) return true;
+		return await onSelectProp(selection) !== false;
+	};
+	const submit = (selection, shouldClose = true) => {
+		if (shouldClose) {
+			setSelectionFocus(true);
+			triggerRef.current?.focus();
+		}
+		dispatchSelect(selection).then((ok) => {
+			if (ok && shouldClose && rootRef.current !== null) closeAfterSelection();
+		});
+	};
+	const choose = (selection) => {
+		if (current !== null && current.provider === selection.provider && current.model === selection.model) {
+			closeAfterSelection();
+			return;
+		}
+		submit(selection, true);
+	};
+	const chooseEffort = (effort, shouldClose = true) => {
+		if (current === null) return;
+		if (effectiveEffort === effort) {
+			if (shouldClose) closeAfterSelection();
+			return;
+		}
+		submit({
+			provider: current.provider,
+			model: current.model,
+			...effort === void 0 ? {} : { reasoningEffort: effort }
+		}, shouldClose);
+	};
+	const moveFocus = (offset) => {
+		const items = Array.from(menuRef.current?.querySelectorAll("button[role=\"menuitem\"]:not([disabled]), button[role=\"menuitemradio\"]:not([disabled])") ?? []);
+		if (items.length === 0) return;
+		const active = items.findIndex((item) => item === document.activeElement);
+		items[active === -1 ? offset > 0 ? 0 : items.length - 1 : (active + offset + items.length) % items.length]?.focus();
+	};
+	const handleBackNavigation = () => {
+		if (pane === "provider") {
+			if (providerOrigin === "root" && currentVariant !== void 0) {
+				backToRoot("group");
+				return;
+			}
+			backToModel();
+			return;
+		}
+		if (pane !== "root" && currentVariant !== void 0) {
+			backToRoot(pane);
+			return;
+		}
+		close(true);
+	};
+	const onRootKeyDown = (event) => {
+		if (event.nativeEvent.isComposing) return;
+		if (event.key === "Escape" && open) {
+			event.preventDefault();
+			handleBackNavigation();
+			return;
+		}
+		if (!open) return;
+		if (pane === "model" && showSearch && (event.key === "ArrowDown" || event.key === "ArrowUp")) {
+			event.preventDefault();
+			if (!busy && filteredModels.length > 0) {
+				const direction = event.key === "ArrowDown" ? 1 : -1;
+				setHighlightedIndex((activeModelIndex + direction + filteredModels.length) % filteredModels.length);
+				searchRef.current?.focus();
+			}
+			return;
+		}
+		if (pane === "model" && showSearch && event.target instanceof HTMLInputElement && (event.key === "Enter" || event.key === "Tab" && !event.shiftKey)) {
+			if (event.key === "Tab" && filteredModels.length === 0) return;
+			event.preventDefault();
+			const highlighted = filteredModels[activeModelIndex];
+			if (!busy && highlighted !== void 0) openProviders(highlighted.key, "model");
+			return;
+		}
+		if (event.key === "Tab") {
+			if (event.shiftKey) {
+				event.preventDefault();
+				handleBackNavigation();
+				return;
+			}
+			const focused = document.activeElement;
+			const rows = Array.from(menuRef.current?.querySelectorAll("button[role=\"menuitem\"]:not([disabled]), button[role=\"menuitemradio\"]:not([disabled])") ?? []);
+			if (focused instanceof HTMLButtonElement && rows.includes(focused)) {
+				event.preventDefault();
+				focused.click();
+				return;
+			}
+			if (focused !== triggerRef.current) return;
+			event.preventDefault();
+			if (pane === "model" && showSearch) {
+				setHighlightedIndex(null);
+				searchRef.current?.focus();
+				return;
+			}
+			(menuRef.current?.querySelector("[role=\"menuitemradio\"][aria-checked=\"true\"]:not([disabled]), [role=\"menuitem\"][data-current]:not([disabled])") ?? rows.find((item) => !item.disabled))?.focus();
+			return;
+		}
+		if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+			event.preventDefault();
+			moveFocus(event.key === "ArrowDown" ? 1 : -1);
+		}
+	};
+	const onBlur = (event) => {
+		if (event.relatedTarget instanceof Node && (rootRef.current?.contains(event.relatedTarget) === true || menuRef.current?.contains(event.relatedTarget) === true)) return;
+		close();
+	};
+	const waiting = currentVariant === void 0 && loading;
+	const unset = current === null;
+	const modelLabel = waiting ? t("triggerLoading") : unset ? t("triggerUnset") : currentVariant?.model.name ?? current?.model ?? t("triggerFallback");
+	const triggerTitle = effortLabel === void 0 ? modelLabel : `${modelLabel} · ${effortLabel}`;
+	const triggerAria = waiting ? t("triggerLoading") : unset ? t("triggerUnset") : currentVariant === void 0 ? t("triggerFallback") : effortLabel === void 0 ? t("triggerAria", { model: modelLabel }) : t("triggerAriaEffort", {
+		model: modelLabel,
+		effort: effortLabel
+	});
+	const currentExtraBadge = currentVariant?.model.badge !== void 0 && !currentVariant.multiplierFromBadge ? {
+		text: resolveBadgeText(currentVariant.model.badge.text, isZh),
+		tone: currentVariant.model.badge.tone
+	} : void 0;
+	const rootModelDisplay = currentVariant === void 0 ? modelLabel : `${currentVariant.parsed.baseName} @ ${currentVariant.provider.displayName}`;
+	const triggerClassName = triggerVariant === "composer" ? "inline-flex h-7 max-w-[min(360px,45cqw)] min-w-0 cursor-pointer items-center gap-1 rounded-[var(--dsw-radius-sm)] border-0 bg-transparent pr-1 pl-2 text-[13px] leading-5 font-normal text-(--dsw-alias-label-secondary) outline-none transition-colors hover:bg-(--dsw-alias-interactive-bg-hover) aria-[expanded=true]:bg-(--dsw-alias-interactive-bg-hover) focus-visible:ring-2 focus-visible:ring-(--dsw-alias-state-business-primary) disabled:cursor-default disabled:text-(--dsw-alias-label-dimmed) data-[selection-focus]:focus-visible:ring-0" : "inline-flex h-8 max-w-[400px] min-w-0 cursor-pointer items-center gap-1.5 rounded-lg border border-(--dsw-alias-border-l3) bg-(--dsw-alias-bg-layer-2) pr-2 pl-2.5 text-xs leading-4 font-normal text-(--dsw-alias-label-primary) outline-none transition-colors hover:bg-(--dsw-alias-interactive-bg-hover) aria-[expanded=true]:bg-(--dsw-alias-interactive-bg-hover) focus-visible:ring-2 focus-visible:ring-(--dsw-alias-state-business-primary) disabled:cursor-default disabled:text-(--dsw-alias-label-dimmed) data-[selection-focus]:focus-visible:ring-0";
+	let itemIndex = 0;
+	const itemRef = () => {
+		const at = itemIndex++;
+		return (node) => {
+			itemRefs.current[at] = node;
+		};
+	};
+	return /* @__PURE__ */ jsxs("div", {
+		ref: rootRef,
+		className: `relative min-w-0 ${className ?? ""}`,
+		onKeyDown: onRootKeyDown,
+		onBlur,
+		onMouseDown: (event) => {
+			if (event.target instanceof Element && event.target.closest("button") !== null) event.preventDefault();
+		},
+		children: [/* @__PURE__ */ jsxs("button", {
+			ref: triggerRef,
+			type: "button",
+			className: triggerClassName,
+			style: { anchorName },
+			"aria-label": triggerAria,
+			"aria-haspopup": "menu",
+			"aria-expanded": open,
+			"aria-controls": open ? `${id}-menu` : void 0,
+			title: triggerTitle,
+			"aria-busy": busy,
+			"data-selection-focus": selectionFocus ? "" : void 0,
+			onBlur: () => {
+				setSelectionFocus(false);
+			},
+			disabled,
+			onClick: () => {
+				if (open) close(true);
+				else show();
+			},
+			children: [
+				/* @__PURE__ */ jsx("span", {
+					className: "flex min-w-0 items-center overflow-hidden",
+					children: currentVariant === void 0 ? /* @__PURE__ */ jsx("span", {
+						className: "truncate",
+						children: modelLabel
+					}) : /* @__PURE__ */ jsx(TriggerModelContent, {
+						parsed: currentVariant.parsed,
+						multiplier: currentVariant.multiplier,
+						badge: currentExtraBadge,
+						showLabels,
+						showRatio
+					})
+				}),
+				effortLabel !== void 0 && /* @__PURE__ */ jsx("span", {
+					className: "min-w-0 shrink-[1000] truncate text-(--dsw-alias-label-tertiary)",
+					children: effortLabel
+				}),
+				busy ? /* @__PURE__ */ jsx(StateDot, { state: "ongoing" }) : /* @__PURE__ */ jsx(IconChevronDownOutlineRegular, {
+					size: 15,
+					className: `flex-none translate-y-[0.5px] text-(--dsw-alias-label-tertiary) transition-transform duration-120 ${open ? "rotate-180" : ""}`
+				})
+			]
+		}), open && typeof document !== "undefined" && createPortal(/* @__PURE__ */ jsxs(MenuSurface, {
+			ref: menuRef,
+			id: `${id}-menu`,
+			className: "fixed z-[1100] m-0 box-border flex h-fit max-h-[min(360px,calc(100dvh-96px))] w-max max-w-[min(420px,calc(100vw-32px))] min-w-[min(240px,calc(100vw-32px))] flex-col overflow-hidden border-0 p-1 text-(--dsw-alias-label-primary)",
+			style: {
+				"position": "fixed",
+				"positionAnchor": anchorName,
+				"top": "calc(anchor(bottom) + 4px)",
+				"right": "anchor(right)",
+				"left": "auto",
+				"bottom": "auto",
+				"positionTryFallbacks": "flip-block",
+				"--dsw-elevation-stroke-color": "var(--dsw-alias-border-l1)",
+				"boxShadow": "var(--dsw-elevation-prominent)",
+				"--dsh-scrollbar-thumb": "var(--dsw-alias-scrollbar-bg-l2)",
+				"--dsh-scrollbar-thumb-hover": "var(--dsw-alias-scrollbar-hover-l2)"
+			},
+			role: pane === "model" || pane === "provider" ? "group" : "menu",
+			"aria-label": t("menuAria"),
+			"aria-busy": loading || busy,
+			children: [
+				pane === "root" && /* @__PURE__ */ jsxs(Fragment, { children: [
+					/* @__PURE__ */ jsxs("button", {
+						ref: itemRef(),
+						type: "button",
+						role: "menuitem",
+						"data-root-cell": "model",
+						className: "box-border flex h-[34px] w-auto min-w-full cursor-pointer items-center gap-1.5 rounded-[var(--dsw-radius-md)] border-0 bg-transparent px-2 text-left text-[13px] leading-5 text-(--dsw-alias-label-primary) outline-none hover:bg-(--dsw-alias-interactive-bg-hover) focus-visible:bg-(--dsw-alias-interactive-bg-hover)",
+						onClick: () => {
+							drill("model");
+						},
+						children: [
+							/* @__PURE__ */ jsx("span", {
+								className: "flex-none whitespace-nowrap",
+								children: t("menuModel")
+							}),
+							/* @__PURE__ */ jsx("span", {
+								className: "min-w-0 flex-1 truncate text-right text-(--dsw-alias-label-tertiary)",
+								children: rootModelDisplay
+							}),
+							/* @__PURE__ */ jsx(IconChevronRightOutlineRegular, { className: "size-3 flex-none text-(--dsw-alias-menu-icon)" })
+						]
+					}),
+					currentVariant !== void 0 && currentModelKey !== void 0 && /* @__PURE__ */ jsxs("button", {
+						ref: itemRef(),
+						type: "button",
+						role: "menuitem",
+						"data-root-cell": "group",
+						className: "box-border flex h-[34px] w-auto min-w-full cursor-pointer items-center gap-1.5 rounded-[var(--dsw-radius-md)] border-0 bg-transparent px-2 text-left text-[13px] leading-5 text-(--dsw-alias-label-primary) outline-none hover:bg-(--dsw-alias-interactive-bg-hover) focus-visible:bg-(--dsw-alias-interactive-bg-hover)",
+						onClick: () => {
+							openProviders(currentModelKey, "root");
+						},
+						children: [
+							/* @__PURE__ */ jsx("span", {
+								className: "flex-none whitespace-nowrap",
+								children: t("menuGroup")
+							}),
+							/* @__PURE__ */ jsx("span", {
+								className: "flex min-w-0 flex-1 items-center justify-end overflow-hidden text-(--dsw-alias-label-tertiary)",
+								children: /* @__PURE__ */ jsx(VariantRowContent, {
+									modelName: currentVariant.model.name,
+									parsed: currentVariant.parsed,
+									multiplier: currentVariant.multiplier,
+									badge: currentExtraBadge,
+									showLabels,
+									showRatio,
+									fallbackText: currentVariant.provider.displayName
+								})
+							}),
+							/* @__PURE__ */ jsx(IconChevronRightOutlineRegular, { className: "size-3 flex-none text-(--dsw-alias-menu-icon)" })
+						]
+					}),
+					reasoning !== void 0 && sliderConfig.enabled && effortChoices.length > 0 && /* @__PURE__ */ jsx(ReasoningSlider, {
+						label: t("menuEffort"),
+						options: effortChoices,
+						value: effectiveEffort,
+						disabled: busy,
+						config: sliderConfig,
+						onCommit: (effort) => {
+							chooseEffort(effort, sliderConfig.closeOnCommit);
+						}
+					}),
+					reasoning !== void 0 && !sliderConfig.enabled && /* @__PURE__ */ jsxs("button", {
+						ref: itemRef(),
+						type: "button",
+						role: "menuitem",
+						"data-root-cell": "effort",
+						className: "box-border flex h-[34px] w-auto min-w-full cursor-pointer items-center gap-1.5 rounded-[var(--dsw-radius-md)] border-0 bg-transparent px-2 text-left text-[13px] leading-5 text-(--dsw-alias-label-primary) outline-none hover:bg-(--dsw-alias-interactive-bg-hover) focus-visible:bg-(--dsw-alias-interactive-bg-hover)",
+						onClick: () => {
+							drill("effort");
+						},
+						children: [
+							/* @__PURE__ */ jsx("span", {
+								className: "flex-none whitespace-nowrap",
+								children: t("menuEffort")
+							}),
+							/* @__PURE__ */ jsx("span", {
+								className: "min-w-0 flex-1 truncate text-right text-(--dsw-alias-label-tertiary)",
+								children: effortLabel
+							}),
+							/* @__PURE__ */ jsx(IconChevronRightOutlineRegular, { className: "size-3 flex-none text-(--dsw-alias-menu-icon)" })
+						]
+					})
+				] }),
+				pane === "model" && /* @__PURE__ */ jsxs(Fragment, { children: [
+					showSearch && /* @__PURE__ */ jsxs("div", {
+						className: "relative mt-0.5 mb-[3px] shrink-0",
+						children: [/* @__PURE__ */ jsx(Input, {
+							ref: searchRef,
+							className: `flex h-auto rounded-[var(--dsw-radius-md)] !border-0 !bg-transparent px-[7px] py-[5px] !text-xs ${query !== "" ? "pr-[34px]" : ""}`,
+							type: "text",
+							role: "searchbox",
+							"aria-label": t("searchPlaceholder"),
+							"aria-controls": `${id}-models`,
+							"aria-activedescendant": activeModelIndex < 0 ? void 0 : `${id}-model-${activeModelIndex}`,
+							placeholder: t("searchPlaceholder"),
+							value: query,
+							readOnly: busy,
+							onChange: (event) => {
+								changeQuery(event.target.value);
+							}
+						}), query !== "" && /* @__PURE__ */ jsx("button", {
+							type: "button",
+							className: "absolute top-1/2 right-1 inline-flex size-6 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent p-0 text-(--dsw-alias-label-secondary) outline-none hover:bg-(--dsw-alias-interactive-bg-hover) focus-visible:bg-(--dsw-alias-interactive-bg-hover)",
+							"aria-label": t("searchClear"),
+							disabled: busy,
+							onClick: () => {
+								changeQuery("");
+								searchRef.current?.focus();
+							},
+							children: /* @__PURE__ */ jsx(IconCloseFillRegular, {})
+						})]
+					}),
+					loading && /* @__PURE__ */ jsx("div", {
+						className: "p-2 text-xs leading-[18px] text-(--dsw-alias-label-tertiary)",
+						children: t("statusLoading")
+					}),
+					error !== null && /* @__PURE__ */ jsxs("div", {
+						className: "mb-[3px] flex items-start justify-between gap-1.5 rounded-[var(--dsw-radius-md)] bg-(--dsw-alias-interactive-bg-hover-danger) px-[7px] py-1.5 text-[11px] leading-4 text-(--dsw-alias-state-error-primary)",
+						children: [/* @__PURE__ */ jsx("span", { children: error }), /* @__PURE__ */ jsx("button", {
+							type: "button",
+							className: "flex-none cursor-pointer border-0 bg-transparent p-0 font-[inherit] font-semibold text-inherit",
+							onClick: onReload,
+							children: t("retry")
+						})]
+					}),
+					catalog.failures.map((failure) => /* @__PURE__ */ jsxs("div", {
+						className: "mb-[3px] flex items-start justify-between gap-1.5 rounded-[var(--dsw-radius-md)] bg-(--dsw-alias-bg-module-platform) px-[7px] py-1.5 text-[11px] leading-4 text-(--dsw-alias-state-warn-label)",
+						children: [/* @__PURE__ */ jsx("span", { children: t("groupFailed", {
+							name: failure.id === "deepseek-account" ? accountProviderName : failure.name,
+							message: failure.message
+						}) }), /* @__PURE__ */ jsx("button", {
+							type: "button",
+							className: "flex-none cursor-pointer border-0 bg-transparent p-0 font-[inherit] font-semibold text-inherit",
+							onClick: onReload,
+							children: t("retry")
+						})]
+					}, failure.id)),
+					/* @__PURE__ */ jsx("div", {
+						id: `${id}-models`,
+						className: "scrollable min-h-0 overflow-x-hidden overflow-y-auto",
+						role: "menu",
+						"aria-label": t("menuModel"),
+						hidden: filteredModels.length === 0,
+						children: filteredModels.map((modelGroup, index) => {
+							const selected = currentModelKey === modelGroup.key;
+							const hasPending = pending !== null && modelGroup.variants.some((variant) => variant.provider.id === pending.provider && variant.model.id === pending.model);
+							const highlighted = index === activeModelIndex;
+							return /* @__PURE__ */ jsxs("button", {
+								ref: itemRef(),
+								type: "button",
+								role: "menuitem",
+								"aria-haspopup": "menu",
+								id: `${id}-model-${index}`,
+								tabIndex: showSearch ? -1 : 0,
+								onFocus: () => {
+									setHighlightedIndex(index);
+								},
+								"data-current": selected ? "" : void 0,
+								"data-highlighted": highlighted ? "" : void 0,
+								className: `box-border flex min-h-[34px] w-auto max-w-full min-w-full cursor-pointer items-center gap-1.5 rounded-[var(--dsw-radius-md)] border-0 px-[7px] py-[5px] text-left text-inherit outline-none focus-visible:bg-(--dsw-alias-interactive-bg-hover) disabled:cursor-default disabled:text-(--dsw-alias-label-dimmed) ${highlighted && !busy ? "bg-(--dsw-alias-interactive-bg-hover)" : "bg-transparent"}`,
+								onMouseMove: busy || highlighted ? void 0 : () => {
+									if (showSearch) setHighlightedIndex(index);
+									else itemRefs.current[index]?.focus();
+								},
+								title: modelGroup.name,
+								disabled: busy,
+								onClick: () => {
+									openProviders(modelGroup.key, "model");
+								},
+								children: [/* @__PURE__ */ jsx("span", {
+									className: "flex min-w-0 flex-1 flex-col",
+									children: /* @__PURE__ */ jsx("span", {
+										className: "truncate text-[13px] leading-[18px] font-normal text-inherit",
+										children: modelGroup.name
+									})
+								}), /* @__PURE__ */ jsxs("span", {
+									className: "flex flex-none items-center gap-1.5",
+									children: [modelGroup.variants.length > 1 && /* @__PURE__ */ jsx("span", {
+										className: "rounded-full bg-(--dsw-alias-interactive-bg-hover) px-[5px] text-[10px] leading-4 text-(--dsw-alias-label-tertiary) tabular-nums",
+										children: modelGroup.variants.length
+									}), /* @__PURE__ */ jsx("span", {
+										className: "grid w-3.5 flex-none place-items-center text-(--dsw-alias-label-primary) [&_svg]:size-3.5",
+										children: hasPending ? /* @__PURE__ */ jsx(StateDot, { state: "ongoing" }) : selected ? /* @__PURE__ */ jsx(IconCheckOutlineRegular, {}) : null
+									})]
+								})]
+							}, modelGroup.key);
+						})
+					}),
+					!loading && filteredModels.length === 0 && /* @__PURE__ */ jsx("div", {
+						className: "p-2 text-xs leading-[18px] text-(--dsw-alias-label-tertiary)",
+						role: "status",
+						children: t(mergedModels.length === 0 ? "emptyModels" : "searchEmpty")
+					})
+				] }),
+				pane === "provider" && /* @__PURE__ */ jsxs(Fragment, { children: [/* @__PURE__ */ jsx("div", {
+					ref: providerGroupsRef,
+					id: `${id}-providers`,
+					className: "scrollable min-h-0 overflow-x-hidden overflow-y-auto",
+					role: "menu",
+					"aria-label": activeModelGroup?.name ?? t("menuGroup"),
+					hidden: activeModelGroup === void 0 || activeModelGroup.providers.length === 0,
+					children: activeModelGroup?.providers.map(({ provider, variants }) => /* @__PURE__ */ jsx(MenuGroup, {
+						label: provider.displayName,
+						children: variants.map((variant) => {
+							const selected = current?.provider === provider.id && current.model === variant.model.id;
+							const rowPending = pending?.provider === provider.id && pending.model === variant.model.id;
+							const extraBadge = variant.model.badge !== void 0 && !variant.multiplierFromBadge ? {
+								text: resolveBadgeText(variant.model.badge.text, isZh),
+								tone: variant.model.badge.tone
+							} : void 0;
+							return /* @__PURE__ */ jsxs("button", {
+								ref: itemRef(),
+								type: "button",
+								role: "menuitemradio",
+								"aria-checked": selected,
+								className: "box-border flex min-h-[34px] w-auto max-w-full min-w-full cursor-pointer items-center gap-1.5 rounded-[var(--dsw-radius-md)] border-0 bg-transparent px-[7px] py-[5px] text-left text-inherit outline-none hover:enabled:bg-(--dsw-alias-interactive-bg-hover) focus-visible:bg-(--dsw-alias-interactive-bg-hover) disabled:cursor-default disabled:text-(--dsw-alias-label-dimmed)",
+								title: variant.model.name,
+								disabled: busy,
+								onClick: () => {
+									choose({
+										provider: provider.id,
+										model: variant.model.id,
+										...variant.model.reasoning?.defaultEffort === void 0 ? {} : { reasoningEffort: variant.model.reasoning.defaultEffort }
+									});
+								},
+								children: [/* @__PURE__ */ jsx("span", {
+									className: "flex min-w-0 flex-1 items-center overflow-hidden",
+									children: /* @__PURE__ */ jsx(VariantRowContent, {
+										modelName: variant.model.name,
+										parsed: variant.parsed,
+										multiplier: variant.multiplier,
+										badge: extraBadge,
+										showLabels,
+										showRatio
+									})
+								}), /* @__PURE__ */ jsx("span", {
+									className: "grid w-3.5 flex-none place-items-center text-(--dsw-alias-label-primary) [&_svg]:size-3.5",
+									children: rowPending ? /* @__PURE__ */ jsx(StateDot, { state: "ongoing" }) : selected ? /* @__PURE__ */ jsx(IconCheckOutlineRegular, {}) : null
+								})]
+							}, `${provider.id}:${variant.model.id}`);
+						})
+					}, provider.id))
+				}), !loading && (activeModelGroup === void 0 || activeModelGroup.providers.length === 0) && /* @__PURE__ */ jsx("div", {
+					className: "p-2 text-xs leading-[18px] text-(--dsw-alias-label-tertiary)",
+					role: "status",
+					children: t("emptyProviders")
+				})] }),
+				pane === "effort" && /* @__PURE__ */ jsx("div", {
+					className: "scrollable min-h-0 overflow-x-hidden overflow-y-auto",
+					children: effortChoices.length === 0 ? /* @__PURE__ */ jsx("div", {
+						className: "p-2 text-xs leading-[18px] text-(--dsw-alias-label-tertiary)",
+						children: t("emptyEfforts")
+					}) : effortChoices.map((level) => /* @__PURE__ */ jsxs("button", {
+						ref: itemRef(),
+						type: "button",
+						role: "menuitemradio",
+						"aria-checked": effectiveEffort === level.effort,
+						className: "box-border flex min-h-[34px] w-auto min-w-full cursor-pointer items-center gap-1.5 rounded-[var(--dsw-radius-md)] border-0 bg-transparent px-[7px] py-[5px] text-left text-inherit outline-none hover:enabled:bg-(--dsw-alias-interactive-bg-hover) focus-visible:bg-(--dsw-alias-interactive-bg-hover) disabled:cursor-default disabled:text-(--dsw-alias-label-dimmed)",
+						disabled: busy,
+						onClick: () => {
+							chooseEffort(level.effort, true);
+						},
+						children: [/* @__PURE__ */ jsx("span", {
+							className: "flex min-w-0 flex-1 flex-col",
+							children: /* @__PURE__ */ jsx("span", {
+								className: "truncate text-[13px] leading-[18px] font-normal text-inherit",
+								children: level.label
+							})
+						}), /* @__PURE__ */ jsx("span", {
+							className: "grid w-3.5 flex-none place-items-center text-(--dsw-alias-label-primary) [&_svg]:size-3.5",
+							children: pending !== null && pending.provider === current?.provider && pending.model === current.model && pending.reasoningEffort === level.effort ? /* @__PURE__ */ jsx(StateDot, { state: "ongoing" }) : effectiveEffort === level.effort ? /* @__PURE__ */ jsx(IconCheckOutlineRegular, {}) : null
+						})]
+					}, level.key))
+				})
+			]
+		}), document.body)]
+	});
+}
+//#endregion
+export { BUILTIN_SLIDER_PALETTES, DEFAULT_GRADIENT_COLORS, DEFAULT_LABEL_RECOGNIZERS, DEFAULT_MULTIPLIER_RECOGNIZERS, DEFAULT_SLIDER_CONFIG, EMPTY_CATALOG, ModelSelect, MultiplierChip, ReasoningSlider, TriggerModelContent, VariantRowContent, VariantTagChip, atSeparatorLabelRecognizer, bareMultiplierRecognizer, getPreferences, indexForRatio, keywordMultiplierRecognizer, mergeCatalogModels, normalizeModelMergeKey, parseModelLabel, parseModelMultiplier, parseMultiplierFromText, parseVariantTags, ratioForIndex, refreshHostModelData, resetPreferences, resolveBadgeText, resolveSliderConfig, resolveSliderPaletteColors, saveHostDefaultModel, setPreferences, shouldShowTickLabel, subscribePreferences, tagHueFor, updatePreferences, useHostModelState, useUnifiedModelPreferences };

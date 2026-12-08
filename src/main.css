@@ -1,1 +1,91 @@
 @import "tailwindcss";
+
+@keyframes dsh-um-flow {
+  0% {
+    background-position: 0% 50%;
+  }
+  100% {
+    background-position: 200% 50%;
+  }
+}
+
+@keyframes dsh-um-heartbeat {
+  0%, 100% {
+    opacity: 0.45;
+    transform: scaleY(1);
+  }
+  18% {
+    opacity: 0.95;
+    transform: scaleY(1.22);
+  }
+  32% {
+    opacity: 0.55;
+    transform: scaleY(1);
+  }
+  48% {
+    opacity: 0.85;
+    transform: scaleY(1.14);
+  }
+}
+
+@keyframes dsh-um-particles {
+  0% {
+    background-position: 0 0, 12px 6px;
+  }
+  100% {
+    background-position: 36px 0, 48px 6px;
+  }
+}
+
+@keyframes dsh-um-matrix {
+  0% {
+    background-position: 0 0;
+  }
+  100% {
+    background-position: 18px 0;
+  }
+}
+
+.dsh-um-fx-flow {
+  background-image: linear-gradient(
+    90deg,
+    transparent 0%,
+    var(--dsh-um-effect, rgba(255, 255, 255, 0.55)) 45%,
+    transparent 90%
+  );
+  background-size: 200% 100%;
+  animation: dsh-um-flow var(--dsh-um-fx-duration, 2.2s) linear infinite;
+}
+
+.dsh-um-fx-particles {
+  background-image:
+    radial-gradient(circle, var(--dsh-um-effect, rgba(255, 255, 255, 0.8)) 1px, transparent 1.5px),
+    radial-gradient(circle, var(--dsh-um-effect, rgba(255, 255, 255, 0.55)) 0.8px, transparent 1.4px);
+  background-size: 12px 100%, 18px 100%;
+  animation: dsh-um-particles var(--dsh-um-fx-duration, 2.6s) linear infinite;
+}
+
+.dsh-um-fx-heartbeat {
+  background: var(--dsh-um-effect, rgba(255, 255, 255, 0.42));
+  transform-origin: center;
+  animation: dsh-um-heartbeat var(--dsh-um-fx-duration, 1.5s) ease-in-out infinite;
+}
+
+.dsh-um-fx-matrix {
+  background-image: repeating-linear-gradient(
+    90deg,
+    var(--dsh-um-effect, rgba(255, 255, 255, 0.55)) 0 2px,
+    transparent 2px 6px
+  );
+  background-size: 18px 100%;
+  animation: dsh-um-matrix var(--dsh-um-fx-duration, 1.4s) steps(6, end) infinite;
+}
+
+.dsh-um-fx-gradient {
+  background-size: 220% 100%;
+  animation: dsh-um-flow var(--dsh-um-fx-duration, 3s) linear infinite;
+}
+
+.dsh-um-fx-gradient-reverse {
+  animation-direction: reverse;
+}

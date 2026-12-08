@@ -1,0 +1,282 @@
+export interface ModelVariantTag {
+  readonly text: string
+  readonly hue: number
+}
+
+export interface ParsedModelLabel {
+  readonly baseName: string
+  readonly variantText?: string
+  readonly tags: readonly ModelVariantTag[]
+  readonly groupName: string
+}
+
+export type ModelLabelRecognizer = (name: string) => ParsedModelLabel | undefined
+
+export type MultiplierTone = 'discount' | 'neutral' | 'surcharge'
+
+export interface ParsedMultiplier {
+  readonly value: number
+  readonly label: string
+  readonly tone: MultiplierTone
+}
+
+export interface MultiplierSource {
+  readonly description?: string
+  readonly badgeText?: string
+}
+
+export type MultiplierRecognizer = (text: string) => ParsedMultiplier | undefined
+
+export interface ModelBadgeLike {
+  readonly text: string | Record<string, string>
+  readonly tone: 'info' | 'success' | 'warning' | 'neutral'
+}
+
+export interface ModelReasoningEffortLike {
+  readonly id: string
+  readonly name: string
+  readonly description?: string
+}
+
+export interface ModelReasoningLike {
+  readonly efforts: readonly ModelReasoningEffortLike[]
+  readonly defaultEffort?: string
+}
+
+export interface CatalogModelLike {
+  readonly id: string
+  readonly name: string
+  readonly description?: string
+  readonly reasoning?: ModelReasoningLike
+  readonly badge?: ModelBadgeLike
+}
+
+export interface CatalogProviderLike<M extends CatalogModelLike = CatalogModelLike> {
+  readonly id: string
+  readonly name: string
+  readonly models: readonly M[]
+}
+
+export type ProviderModelOf<P extends CatalogProviderLike> = P['models'][number]
+
+export interface ModelVariantEntry<P extends CatalogProviderLike> {
+  readonly provider: P
+  readonly model: ProviderModelOf<P>
+  readonly parsed: ParsedModelLabel
+  readonly multiplier?: ParsedMultiplier
+  readonly multiplierFromBadge: boolean
+}
+
+export interface MergedProviderGroup<P extends CatalogProviderLike> {
+  readonly provider: P
+  readonly variants: readonly ModelVariantEntry<P>[]
+}
+
+export interface MergedModelGroup<P extends CatalogProviderLike> {
+  readonly key: string
+  readonly name: string
+  readonly variants: readonly ModelVariantEntry<P>[]
+  readonly providers: readonly MergedProviderGroup<P>[]
+}
+
+export interface MergeCatalogModelsOptions {
+  readonly resolveBadgeText?: (text: string | Record<string, string>) => string
+  readonly labelRecognizers?: readonly ModelLabelRecognizer[]
+  readonly multiplierRecognizers?: readonly MultiplierRecognizer[]
+}
+
+const VARIANT_SEPARATOR = ' @ '
+
+const TAG_HUES = [350, 160, 258, 199, 38, 189, 292, 239, 173, 84, 25, 330] as const
+
+const KEYWORD_MULTIPLIER_RE = /倍率\s*(?:[:：=]\s*)?(\d+(?:\.\d+)?)\s*[x×](?![\da-z])/iu
+const BARE_MULTIPLIER_RE = /(?<![\w.-])(\d+(?:\.\d+)?)[x×](?![\da-z])/iu
+
+export function tagHueFor(tag: string): number {
+  const normalized = tag.trim()
+  let hash = 0
+  for (const char of normalized)
+    hash = (hash * 31 + (char.codePointAt(0) ?? 0)) % 100_003
+  return TAG_HUES[hash % TAG_HUES.length]!
+}
+
+export function parseVariantTags(variantText: string): {
+  readonly tags: readonly ModelVariantTag[]
+  readonly groupName: string
+} {
+  const tags: ModelVariantTag[] = []
+  let rest = variantText.trim()
+  while (rest.startsWith('[')) {
+    const end = rest.indexOf(']')
+    if (end === -1)
+      break
+    const text = rest.slice(1, end).trim()
+    if (text === '')
+      break
+    tags.push({ text, hue: tagHueFor(text) })
+    rest = rest.slice(end + 1)
+  }
+  return {
+    tags,
+    groupName: rest.trim(),
+  }
+}
+
+export function atSeparatorLabelRecognizer(name: string): ParsedModelLabel | undefined {
+  const at = name.lastIndexOf(VARIANT_SEPARATOR)
+  if (at <= 0)
+    return undefined
+  const baseName = name.slice(0, at).trim()
+  const variantText = name.slice(at + VARIANT_SEPARATOR.length).trim()
+  if (baseName === '' || variantText === '')
+    return undefined
+  const { tags, groupName } = parseVariantTags(variantText)
+  return {
+    baseName,
+    variantText,
+    tags,
+    groupName,
+  }
+}
+
+export const DEFAULT_LABEL_RECOGNIZERS: readonly ModelLabelRecognizer[] = [
+  atSeparatorLabelRecognizer,
+]
+
+export function parseModelLabel(
+  name: string,
+  recognizers: readonly ModelLabelRecognizer[] = DEFAULT_LABEL_RECOGNIZERS,
+): ParsedModelLabel {
+  for (const recognize of recognizers) {
+    const parsed = recognize(name)
+    if (parsed !== undefined)
+      return parsed
+  }
+  return {
+    baseName: name,
+    tags: [],
+    groupName: '',
+  }
+}
+
+function buildMultiplier(rawNumber: string): ParsedMultiplier | undefined {
+  const value = Number(rawNumber)
+  if (!Number.isFinite(value) || value < 0)
+    return undefined
+  const tone: MultiplierTone = value < 1
+    ? 'discount'
+    : value > 1
+      ? 'surcharge'
+      : 'neutral'
+  return {
+    value,
+    label: `${value}x`,
+    tone,
+  }
+}
+
+export function keywordMultiplierRecognizer(text: string): ParsedMultiplier | undefined {
+  const match = KEYWORD_MULTIPLIER_RE.exec(text)
+  return match?.[1] === undefined ? undefined : buildMultiplier(match[1])
+}
+
+export function bareMultiplierRecognizer(text: string): ParsedMultiplier | undefined {
+  const match = BARE_MULTIPLIER_RE.exec(text)
+  return match?.[1] === undefined ? undefined : buildMultiplier(match[1])
+}
+
+export const DEFAULT_MULTIPLIER_RECOGNIZERS: readonly MultiplierRecognizer[] = [
+  keywordMultiplierRecognizer,
+  bareMultiplierRecognizer,
+]
+
+export function parseMultiplierFromText(
+  text: string | undefined,
+  recognizers: readonly MultiplierRecognizer[] = DEFAULT_MULTIPLIER_RECOGNIZERS,
+): ParsedMultiplier | undefined {
+  if (text === undefined || text.trim() === '')
+    return undefined
+  for (const recognize of recognizers) {
+    const parsed = recognize(text)
+    if (parsed !== undefined)
+      return parsed
+  }
+  return undefined
+}
+
+export function parseModelMultiplier(
+  source: MultiplierSource,
+  recognizers: readonly MultiplierRecognizer[] = DEFAULT_MULTIPLIER_RECOGNIZERS,
+): ParsedMultiplier | undefined {
+  return parseMultiplierFromText(source.description, recognizers)
+    ?? parseMultiplierFromText(source.badgeText, recognizers)
+}
+
+export function normalizeModelMergeKey(baseName: string): string {
+  return baseName.trim().replace(/\s+/gu, ' ').toLowerCase()
+}
+
+export function resolveBadgeText(text: string | Record<string, string>, isZh: boolean): string {
+  if (typeof text === 'string')
+    return text
+  return (isZh ? text.zh : text.en) ?? text.en ?? text.zh ?? Object.values(text)[0] ?? ''
+}
+
+export function mergeCatalogModels<P extends CatalogProviderLike>(
+  providers: readonly P[],
+  options: MergeCatalogModelsOptions = {},
+): readonly MergedModelGroup<P>[] {
+  const resolveBadge = options.resolveBadgeText ?? (text => resolveBadgeText(text, true))
+  const labelRecognizers = options.labelRecognizers ?? DEFAULT_LABEL_RECOGNIZERS
+  const multiplierRecognizers = options.multiplierRecognizers ?? DEFAULT_MULTIPLIER_RECOGNIZERS
+
+  const buckets = new Map<string, {
+    name: string
+    variants: ModelVariantEntry<P>[]
+    providerBuckets: Map<string, { provider: P, variants: ModelVariantEntry<P>[] }>
+  }>()
+
+  for (const provider of providers) {
+    for (const model of provider.models) {
+      const parsed = parseModelLabel(model.name, labelRecognizers)
+      const badgeText = model.badge === undefined ? undefined : resolveBadge(model.badge.text)
+      const fromDescription = parseMultiplierFromText(model.description, multiplierRecognizers)
+      const fromBadge = fromDescription === undefined
+        ? parseMultiplierFromText(badgeText, multiplierRecognizers)
+        : undefined
+      const multiplier = fromDescription ?? fromBadge
+      const entry: ModelVariantEntry<P> = {
+        provider,
+        model,
+        parsed,
+        ...(multiplier === undefined ? {} : { multiplier }),
+        multiplierFromBadge: fromDescription === undefined && fromBadge !== undefined,
+      }
+      const normalized = normalizeModelMergeKey(parsed.baseName)
+      const key = normalized === '' ? `${provider.id}\0${model.id}` : normalized
+      let bucket = buckets.get(key)
+      if (bucket === undefined) {
+        bucket = {
+          name: parsed.baseName,
+          variants: [],
+          providerBuckets: new Map(),
+        }
+        buckets.set(key, bucket)
+      }
+      bucket.variants.push(entry)
+      let providerBucket = bucket.providerBuckets.get(provider.id)
+      if (providerBucket === undefined) {
+        providerBucket = { provider, variants: [] }
+        bucket.providerBuckets.set(provider.id, providerBucket)
+      }
+      providerBucket.variants.push(entry)
+    }
+  }
+
+  return [...buckets.entries()].map(([key, bucket]) => ({
+    key,
+    name: bucket.name,
+    variants: bucket.variants,
+    providers: [...bucket.providerBuckets.values()],
+  }))
+}

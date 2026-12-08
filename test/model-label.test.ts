@@ -1,0 +1,273 @@
+import type { ModelLabelRecognizer, MultiplierRecognizer } from '@/utils/model-label'
+import { describe, expect, it } from 'vitest'
+import {
+  DEFAULT_LABEL_RECOGNIZERS,
+  DEFAULT_MULTIPLIER_RECOGNIZERS,
+  mergeCatalogModels,
+  normalizeModelMergeKey,
+  parseModelLabel,
+  parseModelMultiplier,
+  tagHueFor,
+} from '@/utils/model-label'
+
+describe('parseModelLabel', () => {
+  it('keeps plain model names without separator intact', () => {
+    expect(parseModelLabel('deepseek-chat')).toEqual({
+      baseName: 'deepseek-chat',
+      tags: [],
+      groupName: '',
+    })
+  })
+
+  it('splits base model name, leading bracket tags, and group name', () => {
+    const parsed = parseModelLabel('deepseek-flash @ [低价][满血] DeepSeek 1017')
+    expect(parsed.baseName).toBe('deepseek-flash')
+    expect(parsed.variantText).toBe('[低价][满血] DeepSeek 1017')
+    expect(parsed.tags.map(tag => tag.text)).toEqual(['低价', '满血'])
+    expect(parsed.groupName).toBe('DeepSeek 1017')
+  })
+
+  it('splits on the last " @ " when multiple separators appear', () => {
+    const parsed = parseModelLabel('org @ model-v2 @ [稳定] 线路 A')
+    expect(parsed.baseName).toBe('org @ model-v2')
+    expect(parsed.variantText).toBe('[稳定] 线路 A')
+    expect(parsed.tags.map(tag => tag.text)).toEqual(['稳定'])
+    expect(parsed.groupName).toBe('线路 A')
+  })
+
+  it('falls back to the original name when either side of " @ " is empty', () => {
+    expect(parseModelLabel(' @ [低价] 线路')).toEqual({
+      baseName: ' @ [低价] 线路',
+      tags: [],
+      groupName: '',
+    })
+    expect(parseModelLabel('deepseek-flash @ ')).toEqual({
+      baseName: 'deepseek-flash @ ',
+      tags: [],
+      groupName: '',
+    })
+    expect(parseModelLabel('   @   ')).toEqual({
+      baseName: '   @   ',
+      tags: [],
+      groupName: '',
+    })
+  })
+
+  it('preserves empty bracket tags as plain group text', () => {
+    const onlyEmpty = parseModelLabel('deepseek-flash @ [] 线路 A')
+    expect(onlyEmpty.baseName).toBe('deepseek-flash')
+    expect(onlyEmpty.tags).toEqual([])
+    expect(onlyEmpty.groupName).toBe('[] 线路 A')
+
+    const whitespaceEmpty = parseModelLabel('deepseek-flash @ [  ] 线路 B')
+    expect(whitespaceEmpty.tags).toEqual([])
+    expect(whitespaceEmpty.groupName).toBe('[  ] 线路 B')
+
+    const mixedEmpty = parseModelLabel('deepseek-flash @ [低价][] 线路 C')
+    expect(mixedEmpty.tags.map(tag => tag.text)).toEqual(['低价'])
+    expect(mixedEmpty.groupName).toBe('[] 线路 C')
+  })
+
+  it('preserves unclosed bracket tags as plain group text', () => {
+    const unclosed = parseModelLabel('deepseek-flash @ [未闭合 线路 A')
+    expect(unclosed.baseName).toBe('deepseek-flash')
+    expect(unclosed.tags).toEqual([])
+    expect(unclosed.groupName).toBe('[未闭合 线路 A')
+
+    const trailingUnclosed = parseModelLabel('deepseek-flash @ [低价][未闭合 线路 B')
+    expect(trailingUnclosed.tags.map(tag => tag.text)).toEqual(['低价'])
+    expect(trailingUnclosed.groupName).toBe('[未闭合 线路 B')
+  })
+
+  it('supports tag-only variants and plain group-name variants', () => {
+    const tagsOnly = parseModelLabel('glm-5.4 @ [低价][满血]')
+    expect(tagsOnly.baseName).toBe('glm-5.4')
+    expect(tagsOnly.tags.map(tag => tag.text)).toEqual(['低价', '满血'])
+    expect(tagsOnly.groupName).toBe('')
+
+    const groupOnly = parseModelLabel('glm-5.4 @ 默认分组')
+    expect(groupOnly.baseName).toBe('glm-5.4')
+    expect(groupOnly.tags).toEqual([])
+    expect(groupOnly.groupName).toBe('默认分组')
+  })
+
+  it('hashes identical tag labels to a deterministic hue', () => {
+    expect(tagHueFor('低价')).toBe(tagHueFor('低价'))
+    expect(tagHueFor(' 低价 ')).toBe(tagHueFor('低价'))
+    expect(tagHueFor('满血')).toBe(tagHueFor('满血'))
+  })
+
+  it('allows extending label recognition via ordered recognizers', () => {
+    const colonRecognizer: ModelLabelRecognizer = (name) => {
+      const idx = name.indexOf(' :: ')
+      if (idx <= 0)
+        return undefined
+      return {
+        baseName: name.slice(0, idx),
+        variantText: name.slice(idx + 4),
+        tags: [],
+        groupName: name.slice(idx + 4),
+      }
+    }
+    const parsed = parseModelLabel('custom-model :: EU', [colonRecognizer, ...DEFAULT_LABEL_RECOGNIZERS])
+    expect(parsed.baseName).toBe('custom-model')
+    expect(parsed.groupName).toBe('EU')
+  })
+})
+
+describe('parseModelMultiplier', () => {
+  it('returns undefined when no multiplier is present or text contains non-multiplier x tokens', () => {
+    expect(parseModelMultiplier({})).toBeUndefined()
+    expect(parseModelMultiplier({ description: '通用对话模型' })).toBeUndefined()
+    expect(parseModelMultiplier({ description: '支持 1024x768 图像输出与 0x1f 编码' })).toBeUndefined()
+    expect(parseModelMultiplier({ description: '基于 gpt-4x 架构' })).toBeUndefined()
+  })
+
+  it('parses discount, neutral, and surcharge multipliers from keyword and bare formats', () => {
+    expect(parseModelMultiplier({ description: '分组倍率 0.5x' })).toEqual({
+      value: 0.5,
+      label: '0.5x',
+      tone: 'discount',
+    })
+    expect(parseModelMultiplier({ description: '倍率：0.5×' })).toEqual({
+      value: 0.5,
+      label: '0.5x',
+      tone: 'discount',
+    })
+    expect(parseModelMultiplier({ description: '0.5x' })).toEqual({
+      value: 0.5,
+      label: '0.5x',
+      tone: 'discount',
+    })
+    expect(parseModelMultiplier({ description: '分组倍率 1x' })).toEqual({
+      value: 1,
+      label: '1x',
+      tone: 'neutral',
+    })
+    expect(parseModelMultiplier({ description: '1.0×' })).toEqual({
+      value: 1,
+      label: '1x',
+      tone: 'neutral',
+    })
+    expect(parseModelMultiplier({ description: '分组倍率 1.5x' })).toEqual({
+      value: 1.5,
+      label: '1.5x',
+      tone: 'surcharge',
+    })
+    expect(parseModelMultiplier({ description: '1.5×' })).toEqual({
+      value: 1.5,
+      label: '1.5x',
+      tone: 'surcharge',
+    })
+  })
+
+  it('prefers description over badgeText and falls back to badgeText when description has no multiplier', () => {
+    expect(parseModelMultiplier({
+      description: '分组倍率 0.5x',
+      badgeText: '1.5x',
+    })).toEqual({
+      value: 0.5,
+      label: '0.5x',
+      tone: 'discount',
+    })
+
+    expect(parseModelMultiplier({
+      description: '标准模型',
+      badgeText: '1.5x',
+    })).toEqual({
+      value: 1.5,
+      label: '1.5x',
+      tone: 'surcharge',
+    })
+  })
+
+  it('supports custom ordered multiplier recognizers', () => {
+    const percentRecognizer: MultiplierRecognizer = (text) => {
+      const match = /(\d+)%/u.exec(text)
+      if (!match?.[1])
+        return undefined
+      const value = Number(match[1]) / 100
+      return {
+        value,
+        label: `${value}x`,
+        tone: value < 1 ? 'discount' : value > 1 ? 'surcharge' : 'neutral',
+      }
+    }
+    expect(parseModelMultiplier({ description: '折扣 50%' }, [percentRecognizer, ...DEFAULT_MULTIPLIER_RECOGNIZERS])).toEqual({
+      value: 0.5,
+      label: '0.5x',
+      tone: 'discount',
+    })
+  })
+})
+
+describe('normalizeModelMergeKey and mergeCatalogModels', () => {
+  it('normalizes trim, case, and repeated whitespace for merge keys', () => {
+    expect(normalizeModelMergeKey('  DeepSeek   Flash  ')).toBe('deepseek flash')
+    expect(normalizeModelMergeKey('deepseek\t\nflash')).toBe('deepseek flash')
+    expect(normalizeModelMergeKey('DEEPSEEK-FLASH')).toBe('deepseek-flash')
+  })
+
+  it('merges same base models across providers while preserving every provider/model variant', () => {
+    const merged = mergeCatalogModels([
+      {
+        id: 'official',
+        name: '官方服务',
+        models: [
+          { id: 'deepseek-flash', name: 'deepseek-flash' },
+          { id: 'plain-only', name: 'plain-only' },
+        ],
+      },
+      {
+        id: 'relay',
+        name: '聚合网关',
+        models: [
+          {
+            id: 'relay-flash-1',
+            name: '  DeepSeek-Flash  @ [低价][满血] DeepSeek 1017',
+            description: '分组倍率 0.5x',
+          },
+          {
+            id: 'relay-flash-2',
+            name: 'deepseek-flash @ [低价][备用] DeepSeek 1017',
+            description: '分组倍率 1x',
+          },
+          {
+            id: 'relay-flash-3',
+            name: 'deepseek-flash @ [高配] 专属线路',
+            badge: { text: '1.5x', tone: 'warning' },
+          },
+        ],
+      },
+    ])
+
+    expect(merged).toHaveLength(2)
+
+    const flash = merged[0]!
+    expect(flash.key).toBe('deepseek-flash')
+    expect(flash.name).toBe('deepseek-flash')
+    expect(flash.variants).toHaveLength(4)
+    expect(flash.variants.map(v => `${v.provider.id}:${v.model.id}`)).toEqual([
+      'official:deepseek-flash',
+      'relay:relay-flash-1',
+      'relay:relay-flash-2',
+      'relay:relay-flash-3',
+    ])
+    expect(flash.providers.map(p => ({ id: p.provider.id, count: p.variants.length }))).toEqual([
+      { id: 'official', count: 1 },
+      { id: 'relay', count: 3 },
+    ])
+    expect(flash.variants[0]!.multiplier).toBeUndefined()
+    expect(flash.variants[1]!.multiplier).toEqual({ value: 0.5, label: '0.5x', tone: 'discount' })
+    expect(flash.variants[1]!.multiplierFromBadge).toBe(false)
+    expect(flash.variants[2]!.multiplier).toEqual({ value: 1, label: '1x', tone: 'neutral' })
+    expect(flash.variants[3]!.multiplier).toEqual({ value: 1.5, label: '1.5x', tone: 'surcharge' })
+    expect(flash.variants[3]!.multiplierFromBadge).toBe(true)
+
+    const plain = merged[1]!
+    expect(plain.key).toBe('plain-only')
+    expect(plain.name).toBe('plain-only')
+    expect(plain.variants).toHaveLength(1)
+    expect(plain.providers).toHaveLength(1)
+  })
+})

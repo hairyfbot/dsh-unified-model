@@ -1,0 +1,97 @@
+import type { CSSProperties, ReactNode } from 'react'
+import type { ModelVariantTag, MultiplierTone, ParsedModelLabel, ParsedMultiplier } from '@/utils/model-label'
+import { Tag } from '@deepseek-ai/dsh-client-ui-primitives'
+
+const MULTIPLIER_TONE_CLASS: Record<MultiplierTone, string> = {
+  discount: 'border-[color-mix(in_srgb,var(--dsw-alias-state-success-primary,#1a7f37)_40%,transparent)] text-[var(--dsw-alias-state-success-primary,#1a7f37)]',
+  neutral: 'border-[color-mix(in_srgb,var(--dsw-alias-label-tertiary)_40%,transparent)] text-(--dsw-alias-label-tertiary)',
+  surcharge: 'border-[color-mix(in_srgb,var(--dsw-alias-state-warn-label,#9a6700)_40%,transparent)] text-[var(--dsw-alias-state-warn-label,#9a6700)]',
+}
+
+export function VariantTagChip({ tag }: { tag: ModelVariantTag }): ReactNode {
+  return (
+    <span
+      className="flex-none rounded-[4px] bg-[hsl(var(--tag-hue)_70%_45%/12%)] px-[5px] text-[10px] leading-4 font-medium whitespace-nowrap text-[hsl(var(--tag-hue)_62%_36%)] [body[data-ds-dark-theme]_&]:bg-[hsl(var(--tag-hue)_70%_60%/18%)] [body[data-ds-dark-theme]_&]:text-[hsl(var(--tag-hue)_75%_76%)]"
+      style={{ '--tag-hue': tag.hue } as CSSProperties}
+    >
+      {tag.text}
+    </span>
+  )
+}
+
+export function MultiplierChip({ multiplier }: { multiplier: ParsedMultiplier }): ReactNode {
+  return (
+    <span
+      className={`flex-none rounded-full border border-solid px-1.5 text-[10px] leading-[15px] whitespace-nowrap tabular-nums ${MULTIPLIER_TONE_CLASS[multiplier.tone]}`}
+    >
+      {multiplier.label}
+    </span>
+  )
+}
+
+export function VariantRowContent({
+  modelName,
+  parsed,
+  multiplier,
+  badge,
+  showLabels = true,
+  showRatio = true,
+  fallbackText,
+}: {
+  modelName: string
+  parsed: ParsedModelLabel
+  multiplier?: ParsedMultiplier
+  badge?: {
+    text: string
+    tone: 'info' | 'success' | 'warning' | 'neutral'
+  }
+  showLabels?: boolean
+  showRatio?: boolean
+  fallbackText?: string
+}): ReactNode {
+  const hasVariant = parsed.variantText !== undefined
+  const labelText = hasVariant ? parsed.groupName : (fallbackText ?? modelName)
+
+  return (
+    <span className="inline-flex max-w-full min-w-0 items-center gap-1 whitespace-nowrap">
+      {hasVariant && showLabels && parsed.tags.map((tag, index) => (
+        <VariantTagChip key={`${tag.text}-${index}`} tag={tag} />
+      ))}
+      {labelText !== '' && (
+        <span className="min-w-0 truncate text-[13px] leading-[18px] font-normal text-inherit">
+          {labelText}
+        </span>
+      )}
+      {showRatio && multiplier !== undefined && <MultiplierChip multiplier={multiplier} />}
+      {badge !== undefined && <Tag className="flex-none" tone={badge.tone}>{badge.text}</Tag>}
+    </span>
+  )
+}
+
+export function TriggerModelContent({
+  parsed,
+  multiplier,
+  badge,
+  showLabels = true,
+  showRatio = true,
+}: {
+  parsed: ParsedModelLabel
+  multiplier?: ParsedMultiplier
+  badge?: {
+    text: string
+    tone: 'info' | 'success' | 'warning' | 'neutral'
+  }
+  showLabels?: boolean
+  showRatio?: boolean
+}): ReactNode {
+  return (
+    <span className="inline-flex max-w-full min-w-0 items-center gap-1 whitespace-nowrap align-baseline">
+      {badge !== undefined && <Tag className="flex-none" tone={badge.tone}>{badge.text}</Tag>}
+      <span className="min-w-0 truncate">{parsed.baseName}</span>
+      {showLabels && parsed.tags.map((tag, index) => (
+        <VariantTagChip key={`${tag.text}-${index}`} tag={tag} />
+      ))}
+      {showRatio && multiplier !== undefined && <MultiplierChip multiplier={multiplier} />}
+    </span>
+  )
+}

@@ -1,0 +1,897 @@
+import type { CSSProperties, FocusEvent, KeyboardEvent, ReactNode } from 'react'
+import type { ModelCatalogLike, ModelSelectionValue } from '@/client/host-model'
+import type { UnifiedLocale, UnifiedLocaleKey } from '@/client/locale'
+import type { CatalogProviderLike, ModelLabelRecognizer, MultiplierRecognizer } from '@/utils/model-label'
+import type { ReasoningSliderConfig } from '@/utils/slider-config'
+import {
+  IconCheckOutlineRegular,
+  IconChevronDownOutlineRegular,
+  IconChevronRightOutlineRegular,
+  IconCloseFillRegular,
+  Input,
+  isMobileDevice,
+  MenuGroup,
+  MenuSurface,
+  observeStickyMenuGroups,
+  rankByName,
+  StateDot,
+} from '@deepseek-ai/dsh-client-ui-primitives'
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { ReasoningSlider } from '@/client/components/reasoning-slider'
+import { TriggerModelContent, VariantRowContent } from '@/client/components/variant-badges'
+import { EMPTY_CATALOG, useHostModelState } from '@/client/host-model'
+import { detectLocale, translate } from '@/client/locale'
+import { useUnifiedModelPreferences } from '@/client/preferences'
+import { mergeCatalogModels, resolveBadgeText } from '@/utils/model-label'
+import { resolveSliderConfig } from '@/utils/slider-config'
+
+type Pane = 'root' | 'model' | 'provider' | 'effort'
+type ProviderOrigin = 'root' | 'model'
+
+type FocusIntent
+  = | { kind: 'drill' }
+    | { kind: 'root-cell', target: 'model' | 'group' | 'effort' }
+    | { kind: 'model-row', index: number }
+
+interface EffortChoice {
+  readonly key: string
+  readonly effort: string | undefined
+  readonly label: string
+}
+
+export interface ModelSelectProps {
+  /** Bind directly to the DSH host default model and catalog. Defaults to `false`. */
+  readonly default?: boolean
+  readonly catalog?: ModelCatalogLike
+  readonly value?: ModelSelectionValue | null
+  readonly pending?: ModelSelectionValue | null
+  readonly disabled?: boolean
+  readonly loading?: boolean
+  readonly error?: string | null
+  readonly onReload?: () => void
+  readonly onSelect?: (selection: ModelSelectionValue) => Promise<boolean> | boolean | void
+  /** Render parsed bracket tags as colored capsules. Defaults to `true`. */
+  readonly showLabels?: boolean
+  /** Render parsed billing multiplier as a toned capsule. Defaults to `true`. */
+  readonly showRatio?: boolean
+  /** Enable and configure inline reasoning effort slider. Defaults to `false`. */
+  readonly reasoningSlider?: boolean | ReasoningSliderConfig
+  readonly labelRecognizers?: readonly ModelLabelRecognizer[]
+  readonly multiplierRecognizers?: readonly MultiplierRecognizer[]
+  readonly triggerVariant?: 'button' | 'composer'
+  readonly locale?: UnifiedLocale | 'auto'
+  readonly className?: string
+}
+
+function orderModelProviders<P extends CatalogProviderLike>(groups: readonly P[]): P[] {
+  return [...groups].sort((left, right) =>
+    (left.id === 'deepseek-account' ? 0 : left.id === 'deepseek-official' ? 1 : 2)
+    - (right.id === 'deepseek-account' ? 0 : right.id === 'deepseek-official' ? 1 : 2))
+}
+
+export function ModelSelect({
+  default: useDefaultModel = false,
+  catalog: catalogProp,
+  value: valueProp,
+  pending: pendingProp = null,
+  disabled = false,
+  loading: loadingProp = false,
+  error: errorProp = null,
+  onReload: onReloadProp,
+  onSelect: onSelectProp,
+  showLabels = true,
+  showRatio = true,
+  reasoningSlider = false,
+  labelRecognizers,
+  multiplierRecognizers,
+  triggerVariant = 'button',
+  locale: localeProp = 'auto',
+  className,
+}: ModelSelectProps): ReactNode {
+  const resolvedLocale = detectLocale(localeProp)
+  const isZh = resolvedLocale === 'zh'
+  const t = (key: UnifiedLocaleKey, params?: Record<string, string | number>): string =>
+    translate(resolvedLocale, key, params)
+
+  const preferences = useUnifiedModelPreferences()
+  const sliderConfig = useMemo(() => {
+    if (reasoningSlider === false)
+      return resolveSliderConfig(false, preferences.slider)
+    if (reasoningSlider === true)
+      return resolveSliderConfig({ enabled: true }, preferences.slider)
+    return resolveSliderConfig(reasoningSlider, preferences.slider)
+  }, [reasoningSlider, preferences.slider])
+
+  const needsHostCatalog = catalogProp === undefined
+  const host = useHostModelState(needsHostCatalog, useDefaultModel)
+
+  const catalog = catalogProp ?? host.catalog ?? EMPTY_CATALOG
+  const current: ModelSelectionValue | null = useDefaultModel
+    ? (valueProp !== undefined ? valueProp : host.defaultSelection)
+    : (valueProp ?? null)
+  const pending = pendingProp ?? (useDefaultModel ? host.saving : null)
+  const loading = loadingProp || (needsHostCatalog && host.loading)
+  const error = errorProp ?? (needsHostCatalog || useDefaultModel ? host.error : null)
+  const onReload = onReloadProp ?? host.reload
+
+  const [open, setOpen] = useState(false)
+  const [pane, setPane] = useState<Pane>('root')
+  const [providerOrigin, setProviderOrigin] = useState<ProviderOrigin>('model')
+  const [query, setQuery] = useState('')
+  const [selectedModelKey, setSelectedModelKey] = useState<string | null>(null)
+  const [highlightedIndex, setHighlightedIndex] = useState<number | null>(null)
+  const [selectionFocus, setSelectionFocus] = useState(false)
+
+  const rootRef = useRef<HTMLDivElement | null>(null)
+  const triggerRef = useRef<HTMLButtonElement | null>(null)
+  const searchRef = useRef<HTMLInputElement | null>(null)
+  const menuRef = useRef<HTMLDivElement | null>(null)
+  const providerGroupsRef = useRef<HTMLDivElement | null>(null)
+  const itemRefs = useRef<(HTMLButtonElement | null)[]>([])
+  const id = useId()
+  const anchorName = `--dsh-um-${id.replaceAll(':', '')}`
+
+  const accountProviderName = t('providerAccount')
+
+  const groups = useMemo(() => orderModelProviders(catalog.groups).map(group => ({
+    ...group,
+    displayName: group.id === 'deepseek-account' ? accountProviderName : group.name,
+  })), [catalog.groups, accountProviderName])
+
+  const mergedModels = useMemo(() => mergeCatalogModels(groups, {
+    resolveBadgeText: text => resolveBadgeText(text, isZh),
+    ...(labelRecognizers === undefined ? {} : { labelRecognizers }),
+    ...(multiplierRecognizers === undefined ? {} : { multiplierRecognizers }),
+  }), [groups, isZh, labelRecognizers, multiplierRecognizers])
+
+  const currentMatch = useMemo(() => {
+    if (current === null)
+      return undefined
+    for (const modelGroup of mergedModels) {
+      const variant = modelGroup.variants.find(
+        item => item.provider.id === current.provider && item.model.id === current.model,
+      )
+      if (variant !== undefined)
+        return { modelGroup, variant }
+    }
+    return undefined
+  }, [current, mergedModels])
+
+  const currentModelKey = currentMatch?.modelGroup.key
+  const currentVariant = currentMatch?.variant
+
+  const showSearch = mergedModels.length > 4
+  const filteredModels = useMemo(
+    () => rankByName(mergedModels, showSearch ? query.trim() : ''),
+    [mergedModels, query, showSearch],
+  )
+
+  const activeModelGroup = useMemo(() => {
+    const key = selectedModelKey ?? currentModelKey ?? null
+    if (key === null)
+      return undefined
+    return mergedModels.find(group => group.key === key)
+  }, [mergedModels, selectedModelKey, currentModelKey])
+
+  const currentVisibleIndex = currentModelKey === undefined
+    ? -1
+    : filteredModels.findIndex(group => group.key === currentModelKey)
+  const activeModelIndex = Math.min(highlightedIndex ?? Math.max(0, currentVisibleIndex), filteredModels.length - 1)
+
+  const reasoning = currentVariant?.model.reasoning
+  const effectiveEffort = current?.reasoningEffort ?? reasoning?.defaultEffort
+  const effortLabel = currentVariant === undefined || reasoning === undefined
+    ? undefined
+    : effectiveEffort === undefined
+      ? t('effortDefault')
+      : reasoning.efforts.find(level => level.id === effectiveEffort)?.name ?? effectiveEffort
+
+  const effortChoices = useMemo<readonly EffortChoice[]>(() => reasoning === undefined
+    ? []
+    : [
+        ...(reasoning.defaultEffort === undefined
+          ? [{ key: 'provider-default', effort: undefined, label: t('effortDefault') }]
+          : []),
+        ...reasoning.efforts.map(effort => ({
+          key: `effort:${effort.id}`,
+          effort: effort.id,
+          label: effort.name,
+        })),
+      ], [reasoning, resolvedLocale])
+
+  const busy = pending !== null
+  const paneFocus = useRef<FocusIntent | null>(null)
+  const previousShowSearch = useRef(showSearch)
+
+  // keep:effect Dismiss the portaled model menu on outside pointer press.
+  useEffect(() => {
+    if (!open)
+      return
+    const closeOutside = (event: MouseEvent): void => {
+      if (rootRef.current?.contains(event.target as Node) === true)
+        return
+      if (menuRef.current?.contains(event.target as Node) === true)
+        return
+      setOpen(false)
+    }
+    document.addEventListener('mousedown', closeOutside)
+    return () => {
+      document.removeEventListener('mousedown', closeOutside)
+    }
+  }, [open])
+
+  // keep:effect Reset search filter state when catalog drops below the search threshold.
+  useLayoutEffect(() => {
+    if (!showSearch) {
+      setQuery('')
+      setHighlightedIndex(null)
+    }
+  }, [showSearch])
+
+  // keep:effect Move keyboard focus into drilled panes or back to previous rows.
+  useEffect(() => {
+    const changedSearchMode = previousShowSearch.current !== showSearch
+    previousShowSearch.current = showSearch
+    const intent = paneFocus.current ?? (changedSearchMode && pane === 'model' ? { kind: 'drill' } : null)
+    paneFocus.current = null
+    if (!open || intent === null)
+      return
+    if (intent.kind === 'model-row') {
+      const target = intent.index >= 0 ? itemRefs.current[intent.index] : undefined
+      if (target !== null && target !== undefined && !target.disabled) {
+        target.focus()
+        return
+      }
+      if (showSearch && !isMobileDevice()) {
+        searchRef.current?.focus()
+        return
+      }
+      const fallback = itemRefs.current.find(item => item !== null && !item.disabled)
+      ;(fallback ?? triggerRef.current)?.focus()
+      return
+    }
+    if (intent.kind === 'drill') {
+      if (pane === 'model' && showSearch && !isMobileDevice()) {
+        searchRef.current?.focus()
+        return
+      }
+      const checked = menuRef.current?.querySelector<HTMLElement>(
+        '[role="menuitemradio"][aria-checked="true"]:not([disabled]), [role="menuitem"][data-current]:not([disabled])',
+      )
+      const target = checked ?? itemRefs.current.find(item => item !== null && !item.disabled)
+      ;(target ?? triggerRef.current)?.focus()
+      return
+    }
+    const targetButton = menuRef.current?.querySelector<HTMLButtonElement>(
+      `button[data-root-cell="${intent.target}"]:not([disabled])`,
+    )
+    ;(targetButton ?? itemRefs.current[0] ?? triggerRef.current)?.focus()
+  }, [open, pane, showSearch])
+
+  // keep:effect Observe sticky MenuGroup headings inside the scrollable provider list.
+  useEffect(() => {
+    const viewport = providerGroupsRef.current
+    if (viewport === null)
+      return
+    return observeStickyMenuGroups(viewport)
+  }, [open, pane, activeModelGroup])
+
+  // keep:effect Scroll highlighted model option into view during keyboard traversal.
+  useLayoutEffect(() => {
+    if (open && pane === 'model' && activeModelIndex >= 0)
+      itemRefs.current[activeModelIndex]?.scrollIntoView({ block: 'nearest' })
+  }, [open, pane, activeModelIndex, filteredModels])
+
+  const show = (): void => {
+    setSelectionFocus(false)
+    triggerRef.current?.focus()
+    setQuery('')
+    setSelectedModelKey(null)
+    setHighlightedIndex(null)
+    if (currentVariant === undefined)
+      paneFocus.current = { kind: 'drill' }
+    setPane(currentVariant === undefined ? 'model' : 'root')
+    setOpen(true)
+  }
+
+  const changeQuery = (next: string): void => {
+    setQuery(next)
+    setHighlightedIndex(0)
+  }
+
+  const close = (restoreFocus = false): void => {
+    setOpen(false)
+    setPane('root')
+    setSelectedModelKey(null)
+    if (restoreFocus)
+      queueMicrotask(() => { triggerRef.current?.focus() })
+  }
+
+  const closeAfterSelection = (): void => {
+    setSelectionFocus(true)
+    close(true)
+  }
+
+  const drill = (next: 'model' | 'effort'): void => {
+    setQuery('')
+    setSelectedModelKey(null)
+    setHighlightedIndex(null)
+    paneFocus.current = { kind: 'drill' }
+    setPane(next)
+  }
+
+  const openProviders = (modelKey: string, origin: ProviderOrigin): void => {
+    setProviderOrigin(origin)
+    setSelectedModelKey(modelKey)
+    paneFocus.current = { kind: 'drill' }
+    setPane('provider')
+  }
+
+  const backToModel = (): void => {
+    const index = selectedModelKey === null
+      ? -1
+      : filteredModels.findIndex(group => group.key === selectedModelKey)
+    if (index >= 0)
+      setHighlightedIndex(index)
+    paneFocus.current = { kind: 'model-row', index }
+    setPane('model')
+  }
+
+  const backToRoot = (target: 'model' | 'group' | 'effort'): void => {
+    paneFocus.current = { kind: 'root-cell', target }
+    setPane('root')
+  }
+
+  const dispatchSelect = async (selection: ModelSelectionValue): Promise<boolean> => {
+    if (useDefaultModel) {
+      const saved = await host.saveDefault(selection)
+      if (!saved)
+        return false
+      if (onSelectProp !== undefined) {
+        const result = await onSelectProp(selection)
+        return result !== false
+      }
+      return true
+    }
+    if (onSelectProp === undefined)
+      return true
+    const result = await onSelectProp(selection)
+    return result !== false
+  }
+
+  const submit = (selection: ModelSelectionValue, shouldClose = true): void => {
+    if (shouldClose) {
+      setSelectionFocus(true)
+      triggerRef.current?.focus()
+    }
+    void dispatchSelect(selection).then((ok) => {
+      if (ok && shouldClose && rootRef.current !== null)
+        closeAfterSelection()
+    })
+  }
+
+  const choose = (selection: ModelSelectionValue): void => {
+    if (current !== null && current.provider === selection.provider && current.model === selection.model) {
+      closeAfterSelection()
+      return
+    }
+    submit(selection, true)
+  }
+
+  const chooseEffort = (effort: string | undefined, shouldClose = true): void => {
+    if (current === null)
+      return
+    if (effectiveEffort === effort) {
+      if (shouldClose)
+        closeAfterSelection()
+      return
+    }
+    submit({
+      provider: current.provider,
+      model: current.model,
+      ...(effort === undefined ? {} : { reasoningEffort: effort }),
+    }, shouldClose)
+  }
+
+  const moveFocus = (offset: number): void => {
+    const items = Array.from(menuRef.current?.querySelectorAll<HTMLButtonElement>(
+      'button[role="menuitem"]:not([disabled]), button[role="menuitemradio"]:not([disabled])',
+    ) ?? [])
+    if (items.length === 0)
+      return
+    const active = items.findIndex(item => item === document.activeElement)
+    const next = active === -1
+      ? (offset > 0 ? 0 : items.length - 1)
+      : (active + offset + items.length) % items.length
+    items[next]?.focus()
+  }
+
+  const handleBackNavigation = (): void => {
+    if (pane === 'provider') {
+      if (providerOrigin === 'root' && currentVariant !== undefined) {
+        backToRoot('group')
+        return
+      }
+      backToModel()
+      return
+    }
+    if (pane !== 'root' && currentVariant !== undefined) {
+      backToRoot(pane)
+      return
+    }
+    close(true)
+  }
+
+  const onRootKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
+    if (event.nativeEvent.isComposing)
+      return
+    if (event.key === 'Escape' && open) {
+      event.preventDefault()
+      handleBackNavigation()
+      return
+    }
+    if (!open)
+      return
+    if (pane === 'model' && showSearch && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
+      event.preventDefault()
+      if (!busy && filteredModels.length > 0) {
+        const direction = event.key === 'ArrowDown' ? 1 : -1
+        setHighlightedIndex((activeModelIndex + direction + filteredModels.length) % filteredModels.length)
+        searchRef.current?.focus()
+      }
+      return
+    }
+    if (pane === 'model' && showSearch && event.target instanceof HTMLInputElement
+      && (event.key === 'Enter' || (event.key === 'Tab' && !event.shiftKey))) {
+      if (event.key === 'Tab' && filteredModels.length === 0)
+        return
+      event.preventDefault()
+      const highlighted = filteredModels[activeModelIndex]
+      if (!busy && highlighted !== undefined)
+        openProviders(highlighted.key, 'model')
+      return
+    }
+    if (event.key === 'Tab') {
+      if (event.shiftKey) {
+        event.preventDefault()
+        handleBackNavigation()
+        return
+      }
+      const focused = document.activeElement
+      const rows = Array.from(menuRef.current?.querySelectorAll<HTMLButtonElement>(
+        'button[role="menuitem"]:not([disabled]), button[role="menuitemradio"]:not([disabled])',
+      ) ?? [])
+      if (focused instanceof HTMLButtonElement && rows.includes(focused)) {
+        event.preventDefault()
+        focused.click()
+        return
+      }
+      if (focused !== triggerRef.current)
+        return
+      event.preventDefault()
+      if (pane === 'model' && showSearch) {
+        setHighlightedIndex(null)
+        searchRef.current?.focus()
+        return
+      }
+      const checked = menuRef.current?.querySelector<HTMLElement>(
+        '[role="menuitemradio"][aria-checked="true"]:not([disabled]), [role="menuitem"][data-current]:not([disabled])',
+      )
+      ;(checked ?? rows.find(item => !item.disabled))?.focus()
+      return
+    }
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault()
+      moveFocus(event.key === 'ArrowDown' ? 1 : -1)
+    }
+  }
+
+  const onBlur = (event: FocusEvent<HTMLDivElement>): void => {
+    if (event.relatedTarget instanceof Node && (
+      rootRef.current?.contains(event.relatedTarget) === true
+      || menuRef.current?.contains(event.relatedTarget) === true
+    )) {
+      return
+    }
+    close()
+  }
+
+  const waiting = currentVariant === undefined && loading
+  const unset = current === null
+  const modelLabel = waiting
+    ? t('triggerLoading')
+    : unset
+      ? t('triggerUnset')
+      : currentVariant?.model.name ?? current?.model ?? t('triggerFallback')
+  const triggerTitle = effortLabel === undefined ? modelLabel : `${modelLabel} · ${effortLabel}`
+  const triggerAria = waiting
+    ? t('triggerLoading')
+    : unset
+      ? t('triggerUnset')
+      : currentVariant === undefined
+        ? t('triggerFallback')
+        : effortLabel === undefined
+          ? t('triggerAria', { model: modelLabel })
+          : t('triggerAriaEffort', { model: modelLabel, effort: effortLabel })
+
+  const currentExtraBadge = currentVariant?.model.badge !== undefined && !currentVariant.multiplierFromBadge
+    ? {
+        text: resolveBadgeText(currentVariant.model.badge.text, isZh),
+        tone: currentVariant.model.badge.tone,
+      }
+    : undefined
+
+  const rootModelDisplay = currentVariant === undefined
+    ? modelLabel
+    : `${currentVariant.parsed.baseName} @ ${currentVariant.provider.displayName}`
+
+  const triggerClassName = triggerVariant === 'composer'
+    ? 'inline-flex h-7 max-w-[min(360px,45cqw)] min-w-0 cursor-pointer items-center gap-1 rounded-[var(--dsw-radius-sm)] border-0 bg-transparent pr-1 pl-2 text-[13px] leading-5 font-normal text-(--dsw-alias-label-secondary) outline-none transition-colors hover:bg-(--dsw-alias-interactive-bg-hover) aria-[expanded=true]:bg-(--dsw-alias-interactive-bg-hover) focus-visible:ring-2 focus-visible:ring-(--dsw-alias-state-business-primary) disabled:cursor-default disabled:text-(--dsw-alias-label-dimmed) data-[selection-focus]:focus-visible:ring-0'
+    : 'inline-flex h-8 max-w-[400px] min-w-0 cursor-pointer items-center gap-1.5 rounded-lg border border-(--dsw-alias-border-l3) bg-(--dsw-alias-bg-layer-2) pr-2 pl-2.5 text-xs leading-4 font-normal text-(--dsw-alias-label-primary) outline-none transition-colors hover:bg-(--dsw-alias-interactive-bg-hover) aria-[expanded=true]:bg-(--dsw-alias-interactive-bg-hover) focus-visible:ring-2 focus-visible:ring-(--dsw-alias-state-business-primary) disabled:cursor-default disabled:text-(--dsw-alias-label-dimmed) data-[selection-focus]:focus-visible:ring-0'
+
+  let itemIndex = 0
+  const itemRef = () => {
+    const at = itemIndex++
+    return (node: HTMLButtonElement | null) => {
+      itemRefs.current[at] = node
+    }
+  }
+
+  return (
+    <div
+      ref={rootRef}
+      className={`relative min-w-0 ${className ?? ''}`}
+      onKeyDown={onRootKeyDown}
+      onBlur={onBlur}
+      onMouseDown={(event) => {
+        if (event.target instanceof Element && event.target.closest('button') !== null)
+          event.preventDefault()
+      }}
+    >
+      <button
+        ref={triggerRef}
+        type="button"
+        className={triggerClassName}
+        style={{ anchorName } as CSSProperties}
+        aria-label={triggerAria}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-controls={open ? `${id}-menu` : undefined}
+        title={triggerTitle}
+        aria-busy={busy}
+        data-selection-focus={selectionFocus ? '' : undefined}
+        onBlur={() => { setSelectionFocus(false) }}
+        disabled={disabled}
+        onClick={() => {
+          if (open)
+            close(true)
+          else
+            show()
+        }}
+      >
+        <span className="flex min-w-0 items-center overflow-hidden">
+          {currentVariant === undefined
+            ? <span className="truncate">{modelLabel}</span>
+            : (
+                <TriggerModelContent
+                  parsed={currentVariant.parsed}
+                  multiplier={currentVariant.multiplier}
+                  badge={currentExtraBadge}
+                  showLabels={showLabels}
+                  showRatio={showRatio}
+                />
+              )}
+        </span>
+        {effortLabel !== undefined && (
+          <span className="min-w-0 shrink-[1000] truncate text-(--dsw-alias-label-tertiary)">{effortLabel}</span>
+        )}
+        {busy
+          ? <StateDot state="ongoing" />
+          : <IconChevronDownOutlineRegular size={15} className={`flex-none translate-y-[0.5px] text-(--dsw-alias-label-tertiary) transition-transform duration-120 ${open ? 'rotate-180' : ''}`} />}
+      </button>
+
+      {open && typeof document !== 'undefined' && createPortal(
+        <MenuSurface
+          ref={menuRef}
+          id={`${id}-menu`}
+          className="fixed z-[1100] m-0 box-border flex h-fit max-h-[min(360px,calc(100dvh-96px))] w-max max-w-[min(420px,calc(100vw-32px))] min-w-[min(240px,calc(100vw-32px))] flex-col overflow-hidden border-0 p-1 text-(--dsw-alias-label-primary)"
+          style={{
+            'position': 'fixed',
+            'positionAnchor': anchorName,
+            'top': 'calc(anchor(bottom) + 4px)',
+            'right': 'anchor(right)',
+            'left': 'auto',
+            'bottom': 'auto',
+            'positionTryFallbacks': 'flip-block',
+            '--dsw-elevation-stroke-color': 'var(--dsw-alias-border-l1)',
+            'boxShadow': 'var(--dsw-elevation-prominent)',
+            '--dsh-scrollbar-thumb': 'var(--dsw-alias-scrollbar-bg-l2)',
+            '--dsh-scrollbar-thumb-hover': 'var(--dsw-alias-scrollbar-hover-l2)',
+          } as CSSProperties}
+          role={pane === 'model' || pane === 'provider' ? 'group' : 'menu'}
+          aria-label={t('menuAria')}
+          aria-busy={loading || busy}
+        >
+          {pane === 'root' && (
+            <>
+              <button
+                ref={itemRef()}
+                type="button"
+                role="menuitem"
+                data-root-cell="model"
+                className="box-border flex h-[34px] w-auto min-w-full cursor-pointer items-center gap-1.5 rounded-[var(--dsw-radius-md)] border-0 bg-transparent px-2 text-left text-[13px] leading-5 text-(--dsw-alias-label-primary) outline-none hover:bg-(--dsw-alias-interactive-bg-hover) focus-visible:bg-(--dsw-alias-interactive-bg-hover)"
+                onClick={() => { drill('model') }}
+              >
+                <span className="flex-none whitespace-nowrap">{t('menuModel')}</span>
+                <span className="min-w-0 flex-1 truncate text-right text-(--dsw-alias-label-tertiary)">
+                  {rootModelDisplay}
+                </span>
+                <IconChevronRightOutlineRegular className="size-3 flex-none text-(--dsw-alias-menu-icon)" />
+              </button>
+
+              {currentVariant !== undefined && currentModelKey !== undefined && (
+                <button
+                  ref={itemRef()}
+                  type="button"
+                  role="menuitem"
+                  data-root-cell="group"
+                  className="box-border flex h-[34px] w-auto min-w-full cursor-pointer items-center gap-1.5 rounded-[var(--dsw-radius-md)] border-0 bg-transparent px-2 text-left text-[13px] leading-5 text-(--dsw-alias-label-primary) outline-none hover:bg-(--dsw-alias-interactive-bg-hover) focus-visible:bg-(--dsw-alias-interactive-bg-hover)"
+                  onClick={() => { openProviders(currentModelKey, 'root') }}
+                >
+                  <span className="flex-none whitespace-nowrap">{t('menuGroup')}</span>
+                  <span className="flex min-w-0 flex-1 items-center justify-end overflow-hidden text-(--dsw-alias-label-tertiary)">
+                    <VariantRowContent
+                      modelName={currentVariant.model.name}
+                      parsed={currentVariant.parsed}
+                      multiplier={currentVariant.multiplier}
+                      badge={currentExtraBadge}
+                      showLabels={showLabels}
+                      showRatio={showRatio}
+                      fallbackText={currentVariant.provider.displayName}
+                    />
+                  </span>
+                  <IconChevronRightOutlineRegular className="size-3 flex-none text-(--dsw-alias-menu-icon)" />
+                </button>
+              )}
+
+              {reasoning !== undefined && sliderConfig.enabled && effortChoices.length > 0 && (
+                <ReasoningSlider
+                  label={t('menuEffort')}
+                  options={effortChoices}
+                  value={effectiveEffort}
+                  disabled={busy}
+                  config={sliderConfig}
+                  onCommit={(effort) => { chooseEffort(effort, sliderConfig.closeOnCommit) }}
+                />
+              )}
+
+              {reasoning !== undefined && !sliderConfig.enabled && (
+                <button
+                  ref={itemRef()}
+                  type="button"
+                  role="menuitem"
+                  data-root-cell="effort"
+                  className="box-border flex h-[34px] w-auto min-w-full cursor-pointer items-center gap-1.5 rounded-[var(--dsw-radius-md)] border-0 bg-transparent px-2 text-left text-[13px] leading-5 text-(--dsw-alias-label-primary) outline-none hover:bg-(--dsw-alias-interactive-bg-hover) focus-visible:bg-(--dsw-alias-interactive-bg-hover)"
+                  onClick={() => { drill('effort') }}
+                >
+                  <span className="flex-none whitespace-nowrap">{t('menuEffort')}</span>
+                  <span className="min-w-0 flex-1 truncate text-right text-(--dsw-alias-label-tertiary)">{effortLabel}</span>
+                  <IconChevronRightOutlineRegular className="size-3 flex-none text-(--dsw-alias-menu-icon)" />
+                </button>
+              )}
+            </>
+          )}
+
+          {pane === 'model' && (
+            <>
+              {showSearch && (
+                <div className="relative mt-0.5 mb-[3px] shrink-0">
+                  <Input
+                    ref={searchRef}
+                    className={`flex h-auto rounded-[var(--dsw-radius-md)] !border-0 !bg-transparent px-[7px] py-[5px] !text-xs ${query !== '' ? 'pr-[34px]' : ''}`}
+                    type="text"
+                    role="searchbox"
+                    aria-label={t('searchPlaceholder')}
+                    aria-controls={`${id}-models`}
+                    aria-activedescendant={activeModelIndex < 0 ? undefined : `${id}-model-${activeModelIndex}`}
+                    placeholder={t('searchPlaceholder')}
+                    value={query}
+                    readOnly={busy}
+                    onChange={(event) => { changeQuery(event.target.value) }}
+                  />
+                  {query !== '' && (
+                    <button
+                      type="button"
+                      className="absolute top-1/2 right-1 inline-flex size-6 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent p-0 text-(--dsw-alias-label-secondary) outline-none hover:bg-(--dsw-alias-interactive-bg-hover) focus-visible:bg-(--dsw-alias-interactive-bg-hover)"
+                      aria-label={t('searchClear')}
+                      disabled={busy}
+                      onClick={() => {
+                        changeQuery('')
+                        searchRef.current?.focus()
+                      }}
+                    >
+                      <IconCloseFillRegular />
+                    </button>
+                  )}
+                </div>
+              )}
+              {loading && (
+                <div className="p-2 text-xs leading-[18px] text-(--dsw-alias-label-tertiary)">{t('statusLoading')}</div>
+              )}
+              {error !== null && (
+                <div className="mb-[3px] flex items-start justify-between gap-1.5 rounded-[var(--dsw-radius-md)] bg-(--dsw-alias-interactive-bg-hover-danger) px-[7px] py-1.5 text-[11px] leading-4 text-(--dsw-alias-state-error-primary)">
+                  <span>{error}</span>
+                  <button type="button" className="flex-none cursor-pointer border-0 bg-transparent p-0 font-[inherit] font-semibold text-inherit" onClick={onReload}>{t('retry')}</button>
+                </div>
+              )}
+              {catalog.failures.map(failure => (
+                <div className="mb-[3px] flex items-start justify-between gap-1.5 rounded-[var(--dsw-radius-md)] bg-(--dsw-alias-bg-module-platform) px-[7px] py-1.5 text-[11px] leading-4 text-(--dsw-alias-state-warn-label)" key={failure.id}>
+                  <span>{t('groupFailed', { name: failure.id === 'deepseek-account' ? accountProviderName : failure.name, message: failure.message })}</span>
+                  <button type="button" className="flex-none cursor-pointer border-0 bg-transparent p-0 font-[inherit] font-semibold text-inherit" onClick={onReload}>{t('retry')}</button>
+                </div>
+              ))}
+              <div
+                id={`${id}-models`}
+                className="scrollable min-h-0 overflow-x-hidden overflow-y-auto"
+                role="menu"
+                aria-label={t('menuModel')}
+                hidden={filteredModels.length === 0}
+              >
+                {filteredModels.map((modelGroup, index) => {
+                  const selected = currentModelKey === modelGroup.key
+                  const hasPending = pending !== null
+                    && modelGroup.variants.some(variant => variant.provider.id === pending.provider && variant.model.id === pending.model)
+                  const highlighted = index === activeModelIndex
+                  return (
+                    <button
+                      ref={itemRef()}
+                      type="button"
+                      role="menuitem"
+                      aria-haspopup="menu"
+                      id={`${id}-model-${index}`}
+                      tabIndex={showSearch ? -1 : 0}
+                      onFocus={() => { setHighlightedIndex(index) }}
+                      data-current={selected ? '' : undefined}
+                      data-highlighted={highlighted ? '' : undefined}
+                      className={`box-border flex min-h-[34px] w-auto max-w-full min-w-full cursor-pointer items-center gap-1.5 rounded-[var(--dsw-radius-md)] border-0 px-[7px] py-[5px] text-left text-inherit outline-none focus-visible:bg-(--dsw-alias-interactive-bg-hover) disabled:cursor-default disabled:text-(--dsw-alias-label-dimmed) ${highlighted && !busy ? 'bg-(--dsw-alias-interactive-bg-hover)' : 'bg-transparent'}`}
+                      onMouseMove={busy || highlighted
+                        ? undefined
+                        : () => {
+                            if (showSearch)
+                              setHighlightedIndex(index)
+                            else
+                              itemRefs.current[index]?.focus()
+                          }}
+                      key={modelGroup.key}
+                      title={modelGroup.name}
+                      disabled={busy}
+                      onClick={() => { openProviders(modelGroup.key, 'model') }}
+                    >
+                      <span className="flex min-w-0 flex-1 flex-col">
+                        <span className="truncate text-[13px] leading-[18px] font-normal text-inherit">{modelGroup.name}</span>
+                      </span>
+                      <span className="flex flex-none items-center gap-1.5">
+                        {modelGroup.variants.length > 1 && (
+                          <span className="rounded-full bg-(--dsw-alias-interactive-bg-hover) px-[5px] text-[10px] leading-4 text-(--dsw-alias-label-tertiary) tabular-nums">
+                            {modelGroup.variants.length}
+                          </span>
+                        )}
+                        <span className="grid w-3.5 flex-none place-items-center text-(--dsw-alias-label-primary) [&_svg]:size-3.5">
+                          {hasPending
+                            ? <StateDot state="ongoing" />
+                            : selected ? <IconCheckOutlineRegular /> : null}
+                        </span>
+                      </span>
+                    </button>
+                  )
+                })}
+              </div>
+              {!loading && filteredModels.length === 0 && (
+                <div className="p-2 text-xs leading-[18px] text-(--dsw-alias-label-tertiary)" role="status">{t(mergedModels.length === 0 ? 'emptyModels' : 'searchEmpty')}</div>
+              )}
+            </>
+          )}
+
+          {pane === 'provider' && (
+            <>
+              <div
+                ref={providerGroupsRef}
+                id={`${id}-providers`}
+                className="scrollable min-h-0 overflow-x-hidden overflow-y-auto"
+                role="menu"
+                aria-label={activeModelGroup?.name ?? t('menuGroup')}
+                hidden={activeModelGroup === undefined || activeModelGroup.providers.length === 0}
+              >
+                {activeModelGroup?.providers.map(({ provider, variants }) => (
+                  <MenuGroup key={provider.id} label={provider.displayName}>
+                    {variants.map((variant) => {
+                      const selected = current?.provider === provider.id && current.model === variant.model.id
+                      const rowPending = pending?.provider === provider.id && pending.model === variant.model.id
+                      const extraBadge = variant.model.badge !== undefined && !variant.multiplierFromBadge
+                        ? {
+                            text: resolveBadgeText(variant.model.badge.text, isZh),
+                            tone: variant.model.badge.tone,
+                          }
+                        : undefined
+                      return (
+                        <button
+                          ref={itemRef()}
+                          type="button"
+                          role="menuitemradio"
+                          aria-checked={selected}
+                          className="box-border flex min-h-[34px] w-auto max-w-full min-w-full cursor-pointer items-center gap-1.5 rounded-[var(--dsw-radius-md)] border-0 bg-transparent px-[7px] py-[5px] text-left text-inherit outline-none hover:enabled:bg-(--dsw-alias-interactive-bg-hover) focus-visible:bg-(--dsw-alias-interactive-bg-hover) disabled:cursor-default disabled:text-(--dsw-alias-label-dimmed)"
+                          key={`${provider.id}:${variant.model.id}`}
+                          title={variant.model.name}
+                          disabled={busy}
+                          onClick={() => {
+                            choose({
+                              provider: provider.id,
+                              model: variant.model.id,
+                              ...(variant.model.reasoning?.defaultEffort === undefined
+                                ? {}
+                                : { reasoningEffort: variant.model.reasoning.defaultEffort }),
+                            })
+                          }}
+                        >
+                          <span className="flex min-w-0 flex-1 items-center overflow-hidden">
+                            <VariantRowContent
+                              modelName={variant.model.name}
+                              parsed={variant.parsed}
+                              multiplier={variant.multiplier}
+                              badge={extraBadge}
+                              showLabels={showLabels}
+                              showRatio={showRatio}
+                            />
+                          </span>
+                          <span className="grid w-3.5 flex-none place-items-center text-(--dsw-alias-label-primary) [&_svg]:size-3.5">
+                            {rowPending
+                              ? <StateDot state="ongoing" />
+                              : selected ? <IconCheckOutlineRegular /> : null}
+                          </span>
+                        </button>
+                      )
+                    })}
+                  </MenuGroup>
+                ))}
+              </div>
+              {!loading && (activeModelGroup === undefined || activeModelGroup.providers.length === 0) && (
+                <div className="p-2 text-xs leading-[18px] text-(--dsw-alias-label-tertiary)" role="status">{t('emptyProviders')}</div>
+              )}
+            </>
+          )}
+
+          {pane === 'effort' && (
+            <div className="scrollable min-h-0 overflow-x-hidden overflow-y-auto">
+              {effortChoices.length === 0
+                ? <div className="p-2 text-xs leading-[18px] text-(--dsw-alias-label-tertiary)">{t('emptyEfforts')}</div>
+                : effortChoices.map(level => (
+                    <button
+                      ref={itemRef()}
+                      type="button"
+                      role="menuitemradio"
+                      aria-checked={effectiveEffort === level.effort}
+                      className="box-border flex min-h-[34px] w-auto min-w-full cursor-pointer items-center gap-1.5 rounded-[var(--dsw-radius-md)] border-0 bg-transparent px-[7px] py-[5px] text-left text-inherit outline-none hover:enabled:bg-(--dsw-alias-interactive-bg-hover) focus-visible:bg-(--dsw-alias-interactive-bg-hover) disabled:cursor-default disabled:text-(--dsw-alias-label-dimmed)"
+                      key={level.key}
+                      disabled={busy}
+                      onClick={() => { chooseEffort(level.effort, true) }}
+                    >
+                      <span className="flex min-w-0 flex-1 flex-col">
+                        <span className="truncate text-[13px] leading-[18px] font-normal text-inherit">{level.label}</span>
+                      </span>
+                      <span className="grid w-3.5 flex-none place-items-center text-(--dsw-alias-label-primary) [&_svg]:size-3.5">
+                        {pending !== null && pending.provider === current?.provider
+                          && pending.model === current.model && pending.reasoningEffort === level.effort
+                          ? <StateDot state="ongoing" />
+                          : effectiveEffort === level.effort ? <IconCheckOutlineRegular /> : null}
+                      </span>
+                    </button>
+                  ))}
+            </div>
+          )}
+        </MenuSurface>,
+        document.body,
+      )}
+    </div>
+  )
+}

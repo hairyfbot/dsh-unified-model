@@ -1,0 +1,184 @@
+import type { CatalogProviderLike } from '@/utils/model-label'
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
+
+export interface ModelSelectionValue {
+  readonly provider: string
+  readonly model: string
+  readonly reasoningEffort?: string
+}
+
+export interface ModelCatalogFailureLike {
+  readonly id: string
+  readonly name: string
+  readonly message: string
+}
+
+export interface ModelCatalogLike {
+  readonly default?: ModelSelectionValue
+  readonly routableProviders?: readonly string[]
+  readonly groups: readonly CatalogProviderLike[]
+  readonly failures: readonly ModelCatalogFailureLike[]
+}
+
+export const EMPTY_CATALOG: ModelCatalogLike = {
+  groups: [],
+  failures: [],
+}
+
+interface HostModelSnapshot {
+  readonly catalog: ModelCatalogLike | null
+  readonly defaultSelection: ModelSelectionValue | null
+  readonly loading: boolean
+  readonly error: string | null
+  readonly saving: ModelSelectionValue | null
+}
+
+let snapshot: HostModelSnapshot = {
+  catalog: null,
+  defaultSelection: null,
+  loading: false,
+  error: null,
+  saving: null,
+}
+
+const listeners = new Set<() => void>()
+let inflightLoad: Promise<void> | null = null
+
+function publish(next: HostModelSnapshot): void {
+  snapshot = next
+  for (const listener of listeners)
+    listener()
+}
+
+function subscribe(listener: () => void): () => void {
+  listeners.add(listener)
+  return () => {
+    listeners.delete(listener)
+  }
+}
+
+async function fetchJson<T>(url: string, init?: RequestInit): Promise<T> {
+  const response = await fetch(url, {
+    credentials: 'same-origin',
+    ...init,
+    headers: {
+      accept: 'application/json',
+      ...(init?.body ? { 'content-type': 'application/json' } : {}),
+      ...init?.headers,
+    },
+  })
+  if (!response.ok) {
+    let message = `HTTP ${response.status}`
+    try {
+      const payload = await response.json() as { message?: string }
+      if (typeof payload.message === 'string' && payload.message !== '')
+        message = payload.message
+    }
+    catch {}
+    throw new Error(message)
+  }
+  return response.json() as Promise<T>
+}
+
+export async function refreshHostModelData(includeDefault: boolean): Promise<void> {
+  if (inflightLoad !== null)
+    return inflightLoad
+  publish({ ...snapshot, loading: true, error: null })
+  const task = (async () => {
+    try {
+      const catalog = await fetchJson<ModelCatalogLike>('/api/unified-model/catalog')
+      let defaultSelection = snapshot.defaultSelection ?? catalog.default ?? null
+      if (includeDefault) {
+        try {
+          const current = await fetchJson<{ selection: ModelSelectionValue }>('/api/unified-model/default')
+          defaultSelection = current.selection
+        }
+        catch {
+          defaultSelection = catalog.default ?? defaultSelection
+        }
+      }
+      publish({
+        ...snapshot,
+        catalog,
+        defaultSelection,
+        loading: false,
+        error: null,
+      })
+    }
+    catch (error) {
+      publish({
+        ...snapshot,
+        loading: false,
+        error: error instanceof Error ? error.message : String(error),
+      })
+    }
+    finally {
+      inflightLoad = null
+    }
+  })()
+  inflightLoad = task
+  return task
+}
+
+export async function saveHostDefaultModel(selection: ModelSelectionValue): Promise<boolean> {
+  publish({ ...snapshot, saving: selection, error: null })
+  try {
+    const result = await fetchJson<{ selection: ModelSelectionValue }>('/api/unified-model/default', {
+      method: 'PATCH',
+      body: JSON.stringify(selection),
+    })
+    publish({
+      ...snapshot,
+      defaultSelection: result.selection,
+      catalog: snapshot.catalog ? { ...snapshot.catalog, default: result.selection } : snapshot.catalog,
+      saving: null,
+      error: null,
+    })
+    return true
+  }
+  catch (error) {
+    publish({
+      ...snapshot,
+      saving: null,
+      error: error instanceof Error ? error.message : String(error),
+    })
+    return false
+  }
+}
+
+export function useHostModelState(enabledCatalog: boolean, enabledDefault: boolean): {
+  readonly catalog: ModelCatalogLike
+  readonly defaultSelection: ModelSelectionValue | null
+  readonly loading: boolean
+  readonly error: string | null
+  readonly saving: ModelSelectionValue | null
+  readonly reload: () => void
+  readonly saveDefault: (selection: ModelSelectionValue) => Promise<boolean>
+} {
+  const state = useSyncExternalStore(subscribe, () => snapshot, () => snapshot)
+  const [requested, setRequested] = useState(false)
+
+  // keep:effect Trigger initial host catalog/default fetch when component relies on host data.
+  useEffect(() => {
+    if (!enabledCatalog && !enabledDefault)
+      return
+    if (requested && state.catalog !== null && (!enabledDefault || state.defaultSelection !== null))
+      return
+    setRequested(true)
+    void refreshHostModelData(enabledDefault)
+  }, [enabledCatalog, enabledDefault, requested, state.catalog, state.defaultSelection])
+
+  const reload = useCallback(() => {
+    void refreshHostModelData(enabledDefault)
+  }, [enabledDefault])
+
+  return {
+    catalog: state.catalog ?? EMPTY_CATALOG,
+    defaultSelection: state.defaultSelection,
+    loading: state.loading,
+    error: state.error,
+    saving: state.saving,
+    reload,
+    saveDefault: saveHostDefaultModel,
+  }
+}

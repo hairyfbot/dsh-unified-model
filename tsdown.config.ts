@@ -23,7 +23,7 @@ const common: UserConfig = {
   format: 'esm',
   outExtensions: () => ({ js: '.js' }),
   publint: true,
-  external: dshExternal,
+  deps: { neverBundle: dshExternal },
 }
 
 export default defineConfig([
@@ -36,7 +36,15 @@ export default defineConfig([
   },
   {
     ...common,
-    entry: { client: 'src/client/index.ts' },
+    entry: { component: 'src/component.ts' },
+    dts: true,
+    sourcemap: false,
+    platform: 'browser',
+    clean: false,
+  },
+  {
+    ...common,
+    entry: { client: 'src/client/index.tsx' },
     // Client bundles are classic scripts consumed by dsh-client-modules.
     // CJS output is required so its exports remain inside the loader factory.
     format: 'cjs',
@@ -45,6 +53,7 @@ export default defineConfig([
     banner: `window.__ModuleLoader__.load({id:${id},factory:(require)=>{var module={exports:{}};var exports=module.exports;`,
     footer: 'return module.exports;}});',
     dts: false,
+    platform: 'neutral',
     sourcemap: true,
     minify: true,
     clean: false,

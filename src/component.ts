@@ -1,0 +1,89 @@
+export { ModelSelect } from '@/client/components/model-select'
+export type { ModelSelectProps } from '@/client/components/model-select'
+export { ReasoningSlider } from '@/client/components/reasoning-slider'
+export type { ReasoningSliderOption } from '@/client/components/reasoning-slider'
+export {
+  MultiplierChip,
+  TriggerModelContent,
+  VariantRowContent,
+  VariantTagChip,
+} from '@/client/components/variant-badges'
+export {
+  EMPTY_CATALOG,
+  refreshHostModelData,
+  saveHostDefaultModel,
+  useHostModelState,
+} from '@/client/host-model'
+export type {
+  ModelCatalogFailureLike,
+  ModelCatalogLike,
+  ModelSelectionValue,
+} from '@/client/host-model'
+export {
+  getPreferences,
+  resetPreferences,
+  setPreferences,
+  subscribePreferences,
+  updatePreferences,
+  useUnifiedModelPreferences,
+} from '@/client/preferences'
+export type { UnifiedModelPreferences } from '@/client/preferences'
+export {
+  atSeparatorLabelRecognizer,
+  bareMultiplierRecognizer,
+  DEFAULT_LABEL_RECOGNIZERS,
+  DEFAULT_MULTIPLIER_RECOGNIZERS,
+  keywordMultiplierRecognizer,
+  mergeCatalogModels,
+  normalizeModelMergeKey,
+  parseModelLabel,
+  parseModelMultiplier,
+  parseMultiplierFromText,
+  parseVariantTags,
+  resolveBadgeText,
+  tagHueFor,
+} from '@/utils/model-label'
+export type {
+  CatalogModelLike,
+  CatalogProviderLike,
+  MergeCatalogModelsOptions,
+  MergedModelGroup,
+  MergedProviderGroup,
+  ModelBadgeLike,
+  ModelLabelRecognizer,
+  ModelReasoningEffortLike,
+  ModelReasoningLike,
+  ModelVariantEntry,
+  ModelVariantTag,
+  MultiplierRecognizer,
+  MultiplierSource,
+  MultiplierTone,
+  ParsedModelLabel,
+  ParsedMultiplier,
+  ProviderModelOf,
+} from '@/utils/model-label'
+export {
+  BUILTIN_SLIDER_PALETTES,
+  DEFAULT_GRADIENT_COLORS,
+  DEFAULT_SLIDER_CONFIG,
+  indexForRatio,
+  ratioForIndex,
+  resolveSliderConfig,
+  resolveSliderPaletteColors,
+  shouldShowTickLabel,
+} from '@/utils/slider-config'
+export type {
+  BuiltinPaletteDefinition,
+  ReasoningSliderConfig,
+  ReasoningSliderDragMode,
+  ReasoningSliderEffect,
+  ReasoningSliderEffectOptions,
+  ReasoningSliderPaletteColors,
+  ReasoningSliderPaletteId,
+  ReasoningSliderThumbShape,
+  ReasoningSliderThumbSize,
+  ReasoningSliderTicksMode,
+  ReasoningSliderTrailLength,
+  ReasoningSliderVariant,
+  ResolvedReasoningSliderConfig,
+} from '@/utils/slider-config'
