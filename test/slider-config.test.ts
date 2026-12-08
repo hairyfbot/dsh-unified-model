@@ -13,11 +13,13 @@ describe('resolveSliderConfig', () => {
     expect(off.variant).toBe('compact')
     expect(off.dragMode).toBe('step')
     expect(off.effect).toBe('none')
+    expect(off.effectOptions.maxOnly).toBe(true)
 
     const pill = resolveSliderConfig({ variant: 'pill' })
     expect(pill.enabled).toBe(true)
     expect(pill.variant).toBe('pill')
     expect(pill.effect).toBe('flow')
+    expect(pill.effectOptions.maxOnly).toBe(true)
   })
 
   it('lets component overrides take precedence over global base config and clamps numeric bounds', () => {
@@ -30,7 +32,7 @@ describe('resolveSliderConfig', () => {
         ticks: false,
         effect: 'gradient',
         effectOptions: {
-          maxOnly: true,
+          maxOnly: false,
           speed: 99,
           trail: false,
           gradientColors: ['#111111', '#222222', 'bad;color'],
@@ -52,7 +54,7 @@ describe('resolveSliderConfig', () => {
     expect(resolved.thumbSize).toBe('large')
     expect(resolved.ticks).toBe('off')
     expect(resolved.effect).toBe('gradient')
-    expect(resolved.effectOptions.maxOnly).toBe(true)
+    expect(resolved.effectOptions.maxOnly).toBe(false)
     expect(resolved.effectOptions.speed).toBe(3)
     expect(resolved.effectOptions.trail).toBe(false)
     expect(resolved.effectOptions.gradientColors).toEqual(['#111111', '#222222'])

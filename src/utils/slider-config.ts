@@ -72,7 +72,7 @@ export const DEFAULT_SLIDER_CONFIG: ReasoningSliderConfig = {
   ticks: 'auto',
   effect: 'auto',
   effectOptions: {
-    maxOnly: false,
+    maxOnly: true,
     speed: 1,
     trail: true,
     trailLength: 'medium',
@@ -152,7 +152,7 @@ export function resolveSliderConfig(
     effect,
     rawEffect,
     effectOptions: {
-      maxOnly: overrideFx.maxOnly ?? baseFx.maxOnly ?? false,
+      maxOnly: overrideFx.maxOnly ?? baseFx.maxOnly ?? true,
       speed: clampSpeed(overrideFx.speed ?? baseFx.speed ?? 1),
       trail: overrideFx.trail ?? baseFx.trail ?? true,
       trailLength: pickOne(overrideFx.trailLength ?? baseFx.trailLength, TRAIL_LENGTHS, 'medium'),
