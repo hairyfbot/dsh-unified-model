@@ -23,13 +23,17 @@
   "sideEffects": false,
   "exports": {
     ".": {
-      "node": {
-        "types": "./dist/index.d.ts",
-        "default": "./dist/index.js"
-      },
       "browser": {
         "types": "./dist/component.d.ts",
         "default": "./dist/component.js"
+      },
+      "module": {
+        "types": "./dist/component.d.ts",
+        "default": "./dist/component.js"
+      },
+      "node": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
       },
       "types": "./dist/component.d.ts",
       "default": "./dist/component.js"
