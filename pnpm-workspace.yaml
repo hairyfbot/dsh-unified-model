@@ -15,12 +15,12 @@ packages:
   - examples/*
 
 allowBuilds:
-  '@deepseek-ai/dsh-subprocess-local': set this to true or false
-  '@google/genai': set this to true or false
+  '@deepseek-ai/dsh-subprocess-local': false
+  '@google/genai': false
   esbuild: true
-  koffi: set this to true or false
-  node-pty: set this to true or false
+  koffi: false
+  node-pty: false
   dsh-unified-model: true
   playwright: true
-  protobufjs: set this to true or false
+  protobufjs: false
   simple-git-hooks: true
