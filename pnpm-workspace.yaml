@@ -17,10 +17,10 @@ packages:
 allowBuilds:
   '@deepseek-ai/dsh-subprocess-local': false
   '@google/genai': false
+  dsh-unified-model: true
   esbuild: true
   koffi: false
   node-pty: false
-  dsh-unified-model: true
   playwright: true
   protobufjs: false
   simple-git-hooks: true
