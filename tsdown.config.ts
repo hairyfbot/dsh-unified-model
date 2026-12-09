@@ -11,6 +11,7 @@ export const dshExternal = [
   'react-dom',
   'react-dom/client',
   /^@deepseek-ai\//,
+  /^@earendil-works\//,
 ]
 
 const pkg = JSON.parse(readFileSync(join(process.cwd(), 'package.json'), 'utf8')) as { name: string }

@@ -2,22 +2,35 @@ import type { CatalogProviderLike } from '@/utils/model-label'
 import type { ModelMetadataTable } from '@/utils/model-metadata'
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
 
+/** Selected provider, model identifier, and optional reasoning effort level. */
 export interface ModelSelectionValue {
+  /** Provider identifier (e.g. `'deepseek-official'`). */
   readonly provider: string
+  /** Model identifier within the provider. */
   readonly model: string
+  /** Optional reasoning effort level identifier. */
   readonly reasoningEffort?: string
 }
 
+/** Provider load failure entry returned by a model catalog. */
 export interface ModelCatalogFailureLike {
+  /** Provider identifier that failed to load. */
   readonly id: string
+  /** Display name of the provider. */
   readonly name: string
+  /** Human-readable error message. */
   readonly message: string
 }
 
+/** Structural model catalog accepted by `<ModelSelect />`. */
 export interface ModelCatalogLike {
+  /** Optional host default selection. */
   readonly default?: ModelSelectionValue
+  /** Optional list of routable provider IDs. */
   readonly routableProviders?: readonly string[]
+  /** Available provider groups and their models. */
   readonly groups: readonly CatalogProviderLike[]
+  /** Partial provider fetch failures, if any. */
   readonly failures: readonly ModelCatalogFailureLike[]
 }
 
@@ -84,6 +97,7 @@ async function fetchJson<T>(url: string, init?: RequestInit): Promise<T> {
   return response.json() as Promise<T>
 }
 
+/** Refresh the cached DSH host model catalog and optionally the host default selection. */
 export async function refreshHostModelData(includeDefault: boolean): Promise<void> {
   if (inflightLoad !== null)
     return inflightLoad
@@ -124,6 +138,7 @@ export async function refreshHostModelData(includeDefault: boolean): Promise<voi
   return task
 }
 
+/** Persist a new default model selection to the DSH host via `PATCH /api/unified-model/default`. */
 export async function saveHostDefaultModel(selection: ModelSelectionValue): Promise<boolean> {
   publish({ ...snapshot, saving: selection, error: null })
   try {
@@ -150,6 +165,7 @@ export async function saveHostDefaultModel(selection: ModelSelectionValue): Prom
   }
 }
 
+/** Fetch `@earendil-works/pi-ai` display-name and family-group metadata once from `/api/unified-model/metadata`. */
 export async function refreshHostModelMetadata(): Promise<void> {
   if (snapshot.metadata !== null || inflightMetadata !== null)
     return inflightMetadata ?? Promise.resolve()
@@ -175,6 +191,7 @@ export async function refreshHostModelMetadata(): Promise<void> {
   return task
 }
 
+/** Subscribe to host-served `@earendil-works/pi-ai` display metadata when no custom table is passed. */
 export function useHostModelMetadata(enabled: boolean): ModelMetadataTable | undefined {
   const state = useSyncExternalStore(subscribe, () => snapshot, () => snapshot)
 
@@ -188,6 +205,7 @@ export function useHostModelMetadata(enabled: boolean): ModelMetadataTable | und
   return state.metadata ?? undefined
 }
 
+/** Subscribe to DSH host model catalog and default selection state. */
 export function useHostModelState(enabledCatalog: boolean, enabledDefault: boolean): {
   readonly catalog: ModelCatalogLike
   readonly defaultSelection: ModelSelectionValue | null

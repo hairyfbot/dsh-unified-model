@@ -1,13 +1,21 @@
+/** Normalized friendly display name and family group for a model ID. */
 export interface ModelMetadataEntry {
+  /** Human-friendly display name (e.g. `'DeepSeek V4.1 Flash'`). */
   readonly name: string
+  /** Canonical model family group (e.g. `'DeepSeek'`, `'Anthropic'`, or `'Others'`). */
   readonly group: string
 }
 
+/** Lookup dictionary mapping normalized model keys to display metadata. */
 export type ModelMetadataTable = Readonly<Record<string, ModelMetadataEntry>>
 
+/** Display resolution result produced by `resolveModelDisplay`. */
 export interface ResolvedModelDisplay {
+  /** Final human-readable model display name. */
   readonly displayName: string
+  /** Family group heading for `01-model-list` (`'Others'` when unknown). */
   readonly group: string
+  /** Resolution tier that produced `displayName`. */
   readonly source: 'pi-ai' | 'parsed' | 'raw'
 }
 
@@ -109,6 +117,7 @@ export function inferModelGroupFromId(id: string): string | undefined {
   return undefined
 }
 
+/** Build a lookup table of friendly model names and family groups from provider model lists. */
 export function buildModelMetadataTable(
   providers: readonly { readonly id: string, readonly models: readonly BuiltinModelSourceItem[] }[],
 ): Record<string, ModelMetadataEntry> {
@@ -167,6 +176,7 @@ function stripDateSuffix(bare: string): string {
   return bare.replace(/-(?:20\d{6}|\d{4}-\d{2}-\d{2}|latest)$/u, '')
 }
 
+/** Look up model metadata using exact, bare, compact, and undated candidate IDs. */
 export function lookupModelMetadata(
   table: ModelMetadataTable | undefined,
   candidates: readonly (string | undefined)[],
@@ -201,6 +211,7 @@ export function lookupModelMetadata(
   return undefined
 }
 
+/** Convert a raw hyphenated model ID into a title-cased fallback label (`deepseek-flash` -> `Deepseek Flash`). */
 export function formatFallbackModelId(rawId: string): string {
   const trimmed = rawId.trim()
   if (trimmed === '')
@@ -213,6 +224,7 @@ export function formatFallbackModelId(rawId: string): string {
     .join(' ')
 }
 
+/** Resolve display name and family group following `pi-ai > parsed name > title-cased ID` fallback order. */
 export function resolveModelDisplay({
   metadata,
   candidateIds,
@@ -249,6 +261,7 @@ export function resolveModelDisplay({
   }
 }
 
+/** Compare two family group names with known families first and `'Others'` always last. */
 export function compareModelGroups(left: string, right: string): number {
   if (left === right)
     return 0

@@ -10,28 +10,47 @@ export type ReasoningSliderEffect
     | 'gradient'
 export type ReasoningSliderTrailLength = 'short' | 'medium' | 'long'
 
+/** Fine-grained visual and motion options for the reasoning effort slider effect. */
 export interface ReasoningSliderEffectOptions {
+  /** Only play track animations when the highest effort level is selected. Defaults to `true`. */
   readonly maxOnly?: boolean
+  /** Animation playback speed multiplier (`0.25` to `3`). Defaults to `1`. */
   readonly speed?: number
+  /** Enable smooth transition trail when moving between effort stops. Defaults to `true`. */
   readonly trail?: boolean
+  /** Transition trail duration preset (`'short' | 'medium' | 'long'`). Defaults to `'medium'`. */
   readonly trailLength?: ReasoningSliderTrailLength
+  /** Custom CSS color stops used when `effect` is `'gradient'`. */
   readonly gradientColors?: readonly string[]
+  /** Reverse gradient animation direction. Defaults to `false`. */
   readonly gradientReverse?: boolean
 }
 
+/** Configuration object for the optional inline reasoning effort slider. */
 export interface ReasoningSliderConfig {
+  /** Toggle inline reasoning effort slider on or off. Defaults to `false`. */
   readonly enabled?: boolean
+  /** Track silhouette style (`'compact' | 'block' | 'pill'`). Defaults to `'compact'`. */
   readonly variant?: ReasoningSliderVariant
+  /** Pointer dragging feel (`'step'` snaps to stops, `'smooth'` follows pointer). Defaults to `'step'`. */
   readonly dragMode?: ReasoningSliderDragMode
+  /** Slider thumb geometry (`'circle' | 'rounded'`). Defaults to `'circle'`. */
   readonly thumbShape?: ReasoningSliderThumbShape
+  /** Slider thumb size preset (`'standard' | 'large'`). Defaults to `'standard'`. */
   readonly thumbSize?: ReasoningSliderThumbSize
+  /** Tick label visibility (`'auto' | 'always' | 'ends' | 'off'` or boolean). Defaults to `'auto'`. */
   readonly ticks?: boolean | ReasoningSliderTicksMode
+  /** Track animation effect (`'auto' | 'none' | 'flow' | 'gradient'`). Defaults to `'auto'`. */
   readonly effect?: ReasoningSliderEffect
+  /** Additional effect parameters (`maxOnly`, `speed`, `trail`, `gradientColors`). */
   readonly effectOptions?: ReasoningSliderEffectOptions
+  /** Close the menu immediately after committing an effort level. Defaults to `false`. */
   readonly closeOnCommit?: boolean
+  /** Debounce delay in milliseconds before committing keyboard arrow adjustments. Defaults to `200`. */
   readonly keyboardDebounceMs?: number
 }
 
+/** Fully normalized reasoning slider configuration with all defaults applied. */
 export interface ResolvedReasoningSliderConfig {
   readonly enabled: boolean
   readonly variant: ReasoningSliderVariant
@@ -110,6 +129,7 @@ function sanitizeColor(value: unknown): string | undefined {
   return trimmed
 }
 
+/** Resolve and clamp a slider boolean/config override against a base configuration. */
 export function resolveSliderConfig(
   input: boolean | ReasoningSliderConfig | undefined,
   base: ReasoningSliderConfig = DEFAULT_SLIDER_CONFIG,
@@ -164,6 +184,7 @@ export function resolveSliderConfig(
   }
 }
 
+/** Convert a discrete effort index into a normalized `[0, 1]` track ratio. */
 export function ratioForIndex(index: number, count: number): number {
   if (count <= 1)
     return 0
@@ -171,6 +192,7 @@ export function ratioForIndex(index: number, count: number): number {
   return clamped / (count - 1)
 }
 
+/** Snap a normalized `[0, 1]` track ratio to the nearest discrete effort index. */
 export function indexForRatio(ratio: number, count: number): number {
   if (count <= 1)
     return 0
@@ -178,6 +200,7 @@ export function indexForRatio(ratio: number, count: number): number {
   return Math.round(clamped * (count - 1))
 }
 
+/** Determine whether a tick label should be rendered for the given mode and active index. */
 export function shouldShowTickLabel(
   mode: ReasoningSliderTicksMode,
   index: number,

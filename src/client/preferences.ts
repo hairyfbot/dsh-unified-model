@@ -4,8 +4,11 @@ import { DEFAULT_SLIDER_CONFIG } from '@/utils/slider-config'
 
 const STORAGE_KEY = 'dsh-unified-model:preferences:v1'
 
+/** Persisted user preferences for composer takeover and reasoning effort slider styling. */
 export interface UnifiedModelPreferences {
+  /** Replace the built-in DSH composer model picker when `true`. Defaults to `false`. */
   readonly takeoverComposer: boolean
+  /** Global reasoning effort slider defaults shared by the composer seat and settings preview. */
   readonly slider: ReasoningSliderConfig
 }
 
@@ -38,12 +41,14 @@ function readStorage(): UnifiedModelPreferences {
   }
 }
 
+/** Read the current unified-model user preferences from memory/localStorage. */
 export function getPreferences(): UnifiedModelPreferences {
   if (cached === null)
     cached = readStorage()
   return cached
 }
 
+/** Persist and broadcast updated unified-model preferences. */
 export function setPreferences(next: UnifiedModelPreferences): void {
   cached = next
   if (typeof window !== 'undefined' && typeof window.localStorage !== 'undefined') {
@@ -56,12 +61,14 @@ export function setPreferences(next: UnifiedModelPreferences): void {
     listener()
 }
 
+/** Update unified-model preferences using an immutable updater callback. */
 export function updatePreferences(
   updater: (current: UnifiedModelPreferences) => UnifiedModelPreferences,
 ): void {
   setPreferences(updater(getPreferences()))
 }
 
+/** Restore unified-model preferences back to their factory defaults. */
 export function resetPreferences(): void {
   setPreferences(DEFAULT_PREFERENCES)
 }
@@ -73,6 +80,7 @@ export function subscribePreferences(listener: () => void): () => void {
   }
 }
 
+/** React hook subscribing to unified-model preferences via `useSyncExternalStore`. */
 export function useUnifiedModelPreferences(): UnifiedModelPreferences {
   return useSyncExternalStore(subscribePreferences, getPreferences, () => DEFAULT_PREFERENCES)
 }

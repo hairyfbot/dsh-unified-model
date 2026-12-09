@@ -65,7 +65,7 @@ export function ComposerModelSeat({
       triggerVariant="composer"
       showRatio
       reasoningSlider={preferences.slider}
-      onSelect={async (selection) => {
+      onChange={async (selection) => {
         const result = await select(selection)
         return result?.ok === true
       }}

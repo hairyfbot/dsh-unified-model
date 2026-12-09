@@ -70,6 +70,7 @@ function sanitizeColor(value) {
 	if (trimmed === "" || trimmed.length > 64 || /[;{}()<>]/.test(trimmed.replace(/rgba?\([^)]+\)|hsla?\([^)]+\)|var\([^)]+\)/gu, ""))) return void 0;
 	return trimmed;
 }
+/** Resolve and clamp a slider boolean/config override against a base configuration. */
 function resolveSliderConfig(input, base = DEFAULT_SLIDER_CONFIG) {
 	const enabled = typeof input === "boolean" ? input : input?.enabled ?? (input !== void 0 ? true : Boolean(base.enabled));
 	const overrides = typeof input === "object" && input !== null ? input : {};
@@ -107,14 +108,17 @@ function resolveSliderConfig(input, base = DEFAULT_SLIDER_CONFIG) {
 		keyboardDebounceMs
 	};
 }
+/** Convert a discrete effort index into a normalized `[0, 1]` track ratio. */
 function ratioForIndex(index, count) {
 	if (count <= 1) return 0;
 	return Math.min(count - 1, Math.max(0, index)) / (count - 1);
 }
+/** Snap a normalized `[0, 1]` track ratio to the nearest discrete effort index. */
 function indexForRatio(ratio, count) {
 	if (count <= 1) return 0;
 	return Math.round(Math.min(1, Math.max(0, ratio)) * (count - 1));
 }
+/** Determine whether a tick label should be rendered for the given mode and active index. */
 function shouldShowTickLabel(mode, index, count, activeIndex) {
 	if (mode === "off") return false;
 	if (mode === "always") return true;
@@ -124,6 +128,7 @@ function shouldShowTickLabel(mode, index, count, activeIndex) {
 }
 //#endregion
 //#region src/client/components/reasoning-slider.tsx
+/** Inline discrete slider for selecting a model's reasoning effort level. */
 function ReasoningSlider({ label, options, value, disabled = false, config, onCommit }) {
 	const count = options.length;
 	const committedIndex = Math.max(0, options.findIndex((option) => option.effort === value));
@@ -317,6 +322,7 @@ const MULTIPLIER_TONE_CLASS = {
 	neutral: "border-[color-mix(in_srgb,var(--dsw-alias-label-tertiary)_40%,transparent)] text-(--dsw-alias-label-tertiary)",
 	surcharge: "border-[color-mix(in_srgb,var(--dsw-alias-state-warn-label,#9a6700)_40%,transparent)] text-[var(--dsw-alias-state-warn-label,#9a6700)]"
 };
+/** Colored capsule displaying a parsed bracket variant tag. */
 function VariantTagChip({ tag }) {
 	return /* @__PURE__ */ jsx("span", {
 		className: "inline-flex h-4 flex-none items-center justify-center rounded-[4px] bg-[hsl(var(--tag-hue)_70%_45%/12%)] px-[5px] text-[10px] leading-none font-medium whitespace-nowrap text-[hsl(var(--tag-hue)_62%_36%)] [body[data-ds-dark-theme]_&]:bg-[hsl(var(--tag-hue)_70%_60%/18%)] [body[data-ds-dark-theme]_&]:text-[hsl(var(--tag-hue)_75%_76%)]",
@@ -324,12 +330,14 @@ function VariantTagChip({ tag }) {
 		children: tag.text
 	});
 }
+/** Toned pill displaying a parsed billing multiplier (`<1` discount, `=1` neutral, `>1` surcharge). */
 function MultiplierChip({ multiplier }) {
 	return /* @__PURE__ */ jsx("span", {
 		className: `box-border inline-flex h-4 flex-none items-center justify-center rounded-full border border-solid px-1.5 text-[10px] leading-none whitespace-nowrap tabular-nums ${MULTIPLIER_TONE_CLASS[multiplier.tone]}`,
 		children: multiplier.label
 	});
 }
+/** Variant row layout displaying tags, group or model display name, multiplier, and optional badge. */
 function VariantRowContent({ modelName, displayName, parsed, multiplier, badge, showLabels = true, showRatio = true, fallbackText }) {
 	const hasVariant = parsed.variantText !== void 0;
 	const labelText = hasVariant ? parsed.groupName : fallbackText ?? displayName ?? modelName;
@@ -350,6 +358,7 @@ function VariantRowContent({ modelName, displayName, parsed, multiplier, badge, 
 		]
 	});
 }
+/** Compact trigger button content placing optional tags to the left of the display name and multiplier to the right. */
 function TriggerModelContent({ displayName, parsed, multiplier, badge, showLabels = false, showRatio = true }) {
 	const label = displayName ?? parsed.baseName;
 	return /* @__PURE__ */ jsxs("span", {
@@ -416,6 +425,7 @@ async function fetchJson(url, init) {
 	}
 	return response.json();
 }
+/** Refresh the cached DSH host model catalog and optionally the host default selection. */
 async function refreshHostModelData(includeDefault) {
 	if (inflightLoad !== null) return inflightLoad;
 	publish({
@@ -452,6 +462,7 @@ async function refreshHostModelData(includeDefault) {
 	inflightLoad = task;
 	return task;
 }
+/** Persist a new default model selection to the DSH host via `PATCH /api/unified-model/default`. */
 async function saveHostDefaultModel(selection) {
 	publish({
 		...snapshot,
@@ -483,6 +494,7 @@ async function saveHostDefaultModel(selection) {
 		return false;
 	}
 }
+/** Fetch `@earendil-works/pi-ai` display-name and family-group metadata once from `/api/unified-model/metadata`. */
 async function refreshHostModelMetadata() {
 	if (snapshot.metadata !== null || inflightMetadata !== null) return inflightMetadata ?? Promise.resolve();
 	const task = (async () => {
@@ -504,6 +516,7 @@ async function refreshHostModelMetadata() {
 	inflightMetadata = task;
 	return task;
 }
+/** Subscribe to host-served `@earendil-works/pi-ai` display metadata when no custom table is passed. */
 function useHostModelMetadata(enabled) {
 	const state = useSyncExternalStore(subscribe, () => snapshot, () => snapshot);
 	useEffect(() => {
@@ -512,6 +525,7 @@ function useHostModelMetadata(enabled) {
 	}, [enabled, state.metadata]);
 	return state.metadata ?? void 0;
 }
+/** Subscribe to DSH host model catalog and default selection state. */
 function useHostModelState(enabledCatalog, enabledDefault) {
 	const state = useSyncExternalStore(subscribe, () => snapshot, () => snapshot);
 	const [requested, setRequested] = useState(false);
@@ -696,10 +710,12 @@ function readStorage() {
 		return DEFAULT_PREFERENCES;
 	}
 }
+/** Read the current unified-model user preferences from memory/localStorage. */
 function getPreferences() {
 	if (cached === null) cached = readStorage();
 	return cached;
 }
+/** Persist and broadcast updated unified-model preferences. */
 function setPreferences(next) {
 	cached = next;
 	if (typeof window !== "undefined" && typeof window.localStorage !== "undefined") try {
@@ -707,9 +723,11 @@ function setPreferences(next) {
 	} catch {}
 	for (const listener of listeners) listener();
 }
+/** Update unified-model preferences using an immutable updater callback. */
 function updatePreferences(updater) {
 	setPreferences(updater(getPreferences()));
 }
+/** Restore unified-model preferences back to their factory defaults. */
 function resetPreferences() {
 	setPreferences(DEFAULT_PREFERENCES);
 }
@@ -719,6 +737,7 @@ function subscribePreferences(listener) {
 		listeners.delete(listener);
 	};
 }
+/** React hook subscribing to unified-model preferences via `useSyncExternalStore`. */
 function useUnifiedModelPreferences() {
 	return useSyncExternalStore(subscribePreferences, getPreferences, () => DEFAULT_PREFERENCES);
 }
@@ -996,6 +1015,7 @@ function inferModelGroupFromId(id) {
 	if (normalized === "") return void 0;
 	for (const rule of ID_PREFIX_GROUPS) if (rule.pattern.test(normalized)) return rule.group;
 }
+/** Build a lookup table of friendly model names and family groups from provider model lists. */
 function buildModelMetadataTable(providers) {
 	const table = {};
 	const ordered = [...providers].sort((left, right) => {
@@ -1038,6 +1058,7 @@ function getCompactIndex(table) {
 function stripDateSuffix(bare) {
 	return bare.replace(/-(?:20\d{6}|\d{4}-\d{2}-\d{2}|latest)$/u, "");
 }
+/** Look up model metadata using exact, bare, compact, and undated candidate IDs. */
 function lookupModelMetadata(table, candidates) {
 	if (table === void 0) return void 0;
 	const compact = getCompactIndex(table);
@@ -1059,11 +1080,13 @@ function lookupModelMetadata(table, candidates) {
 		}
 	}
 }
+/** Convert a raw hyphenated model ID into a title-cased fallback label (`deepseek-flash` -> `Deepseek Flash`). */
 function formatFallbackModelId(rawId) {
 	const trimmed = rawId.trim();
 	if (trimmed === "") return "";
 	return trimmed.replace(/-+/gu, " ").replace(/\s+/gu, " ").split(" ").map((word) => word === "" ? "" : `${word.charAt(0).toUpperCase()}${word.slice(1)}`).join(" ");
 }
+/** Resolve display name and family group following `pi-ai > parsed name > title-cased ID` fallback order. */
 function resolveModelDisplay({ metadata, candidateIds, parsedName, fallbackId }) {
 	const hit = lookupModelMetadata(metadata, candidateIds);
 	if (hit !== void 0) return {
@@ -1083,6 +1106,7 @@ function resolveModelDisplay({ metadata, candidateIds, parsedName, fallbackId })
 		source: "raw"
 	};
 }
+/** Compare two family group names with known families first and `'Others'` always last. */
 function compareModelGroups(left, right) {
 	if (left === right) return 0;
 	if (left === "Others") return 1;
@@ -1099,7 +1123,8 @@ function compareModelGroups(left, right) {
 function orderModelProviders(groups) {
 	return [...groups].sort((left, right) => (left.id === "deepseek-account" ? 0 : left.id === "deepseek-official" ? 1 : 2) - (right.id === "deepseek-account" ? 0 : right.id === "deepseek-official" ? 1 : 2));
 }
-function ModelSelect({ default: useDefaultModel = false, catalog: catalogProp, value: valueProp, pending: pendingProp = null, disabled = false, loading: loadingProp = false, error: errorProp = null, onReload: onReloadProp, onSelect: onSelectProp, showLabels = false, showRatio = true, modelMetadata: modelMetadataProp, reasoningSlider = false, labelRecognizers, multiplierRecognizers, triggerVariant = "button", locale: localeProp = "auto", className }) {
+/** Unified model-first selector with 3-level navigation, variant tags, billing multipliers, and optional reasoning slider. */
+function ModelSelect({ default: useDefaultModel = false, catalog: catalogProp, value: valueProp, pending: pendingProp = null, disabled = false, loading: loadingProp = false, error: errorProp = null, onReload: onReloadProp, onChange: onChangeProp, showGroup = true, showLabels = false, showRatio = true, metadata: metadataProp, reasoningSlider = false, labelRecognizers, multiplierRecognizers, triggerVariant = "button", locale: localeProp = "auto", className }) {
 	const resolvedLocale = detectLocale(localeProp);
 	const isZh = resolvedLocale === "zh";
 	const t = (key, params) => translate(resolvedLocale, key, params);
@@ -1111,8 +1136,8 @@ function ModelSelect({ default: useDefaultModel = false, catalog: catalogProp, v
 	}, [reasoningSlider, preferences.slider]);
 	const needsHostCatalog = catalogProp === void 0;
 	const host = useHostModelState(needsHostCatalog, useDefaultModel);
-	const hostMetadata = useHostModelMetadata(modelMetadataProp === void 0);
-	const metadata = modelMetadataProp ?? hostMetadata;
+	const hostMetadata = useHostModelMetadata(metadataProp === void 0);
+	const metadata = metadataProp ?? hostMetadata;
 	const catalog = catalogProp ?? host.catalog ?? EMPTY_CATALOG;
 	const current = useDefaultModel ? valueProp !== void 0 ? valueProp : host.defaultSelection : valueProp ?? null;
 	const pending = pendingProp ?? (useDefaultModel ? host.saving : null);
@@ -1362,11 +1387,11 @@ function ModelSelect({ default: useDefaultModel = false, catalog: catalogProp, v
 	const dispatchSelect = async (selection) => {
 		if (useDefaultModel) {
 			if (!await host.saveDefault(selection)) return false;
-			if (onSelectProp !== void 0) return await onSelectProp(selection) !== false;
+			if (onChangeProp !== void 0) return await onChangeProp(selection) !== false;
 			return true;
 		}
-		if (onSelectProp === void 0) return true;
-		return await onSelectProp(selection) !== false;
+		if (onChangeProp === void 0) return true;
+		return await onChangeProp(selection) !== false;
 	};
 	const submit = (selection, shouldClose = true) => {
 		if (shouldClose) {
@@ -1610,7 +1635,7 @@ function ModelSelect({ default: useDefaultModel = false, catalog: catalogProp, v
 							/* @__PURE__ */ jsx(IconChevronRightOutlineRegular, { className: "size-3 flex-none text-(--dsw-alias-menu-icon)" })
 						]
 					}),
-					currentVariant !== void 0 && currentModelKey !== void 0 && /* @__PURE__ */ jsxs("button", {
+					showGroup && currentVariant !== void 0 && currentModelKey !== void 0 && /* @__PURE__ */ jsxs("button", {
 						ref: itemRef(),
 						type: "button",
 						role: "menuitem",

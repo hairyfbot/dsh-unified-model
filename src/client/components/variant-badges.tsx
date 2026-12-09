@@ -8,6 +8,7 @@ const MULTIPLIER_TONE_CLASS: Record<MultiplierTone, string> = {
   surcharge: 'border-[color-mix(in_srgb,var(--dsw-alias-state-warn-label,#9a6700)_40%,transparent)] text-[var(--dsw-alias-state-warn-label,#9a6700)]',
 }
 
+/** Colored capsule displaying a parsed bracket variant tag. */
 export function VariantTagChip({ tag }: { tag: ModelVariantTag }): ReactNode {
   return (
     <span
@@ -19,6 +20,7 @@ export function VariantTagChip({ tag }: { tag: ModelVariantTag }): ReactNode {
   )
 }
 
+/** Toned pill displaying a parsed billing multiplier (`<1` discount, `=1` neutral, `>1` surcharge). */
 export function MultiplierChip({ multiplier }: { multiplier: ParsedMultiplier }): ReactNode {
   return (
     <span
@@ -29,6 +31,7 @@ export function MultiplierChip({ multiplier }: { multiplier: ParsedMultiplier })
   )
 }
 
+/** Variant row layout displaying tags, group or model display name, multiplier, and optional badge. */
 export function VariantRowContent({
   modelName,
   displayName,
@@ -70,6 +73,7 @@ export function VariantRowContent({
   )
 }
 
+/** Compact trigger button content placing optional tags to the left of the display name and multiplier to the right. */
 export function TriggerModelContent({
   displayName,
   parsed,

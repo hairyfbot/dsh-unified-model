@@ -1,7 +1,10 @@
+import { createRequire } from "node:module";
 import { ReasoningEffortId } from "@deepseek-ai/dsh-llm";
 import { defineWebServer } from "dsh-h3";
 import { getServerContext, getServerOptions } from "dsh-h3/utils";
 import { HTTPError, defineHandler, readBody } from "h3";
+import process from "node:process";
+import { pathToFileURL } from "node:url";
 const FIRST_PARTY_PROVIDER_GROUPS = {
 	"deepseek": "DeepSeek",
 	"anthropic": "Anthropic",
@@ -101,6 +104,7 @@ function inferModelGroupFromId(id) {
 	if (normalized === "") return void 0;
 	for (const rule of ID_PREFIX_GROUPS) if (rule.pattern.test(normalized)) return rule.group;
 }
+/** Build a lookup table of friendly model names and family groups from provider model lists. */
 function buildModelMetadataTable(providers) {
 	const table = {};
 	const ordered = [...providers].sort((left, right) => {
@@ -131,9 +135,22 @@ function buildModelMetadataTable(providers) {
 //#region src/server/model-metadata.ts
 let cachedTable;
 let pendingLoad;
-async function loadTable() {
+async function importPiAiAll() {
 	try {
-		const piAi = await import("@earendil-works/pi-ai/providers/all");
+		return await import("@earendil-works/pi-ai/providers/all");
+	} catch {
+		const anchors = [import.meta.url];
+		if (process.argv[1]) anchors.push(pathToFileURL(process.argv[1]).href);
+		for (const anchor of anchors) try {
+			return await import(pathToFileURL(createRequire(createRequire(anchor).resolve("@deepseek-ai/dsh-llm-pi-ai/package.json")).resolve("@earendil-works/pi-ai/providers/all")).href);
+		} catch {}
+		return;
+	}
+}
+async function loadTable() {
+	const piAi = await importPiAiAll();
+	if (piAi === void 0) return {};
+	try {
 		return buildModelMetadataTable(piAi.getBuiltinProviders().map((id) => ({
 			id,
 			models: piAi.getBuiltinModels(id).map((model) => ({
@@ -146,6 +163,7 @@ async function loadTable() {
 		return {};
 	}
 }
+/** Load and cache the `@earendil-works/pi-ai` display-name and family-group lookup table on the DSH host. */
 async function getPiAiModelMetadata() {
 	if (cachedTable !== void 0) return cachedTable;
 	if (pendingLoad === void 0) pendingLoad = loadTable().then((table) => {

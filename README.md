@@ -1,8 +1,28 @@
+<div align="center">
+
 # dsh-unified-model
+
+[![npm version][npm-version-src]][npm-version-href]
+[![npm downloads][npm-downloads-src]][npm-downloads-href]
+[![bundle][bundle-src]][bundle-href]
+[![JSDocs][jsdocs-src]][jsdocs-href]
+[![License][license-src]][license-href]
 
 中文 | [English](./README.en.md)
 
-为 [DeepSeek Harness (DSH)](https://github.com/deepseek-ai/dsh) 打造的通用「模型优先」选择器插件与可复用 React 组件库。
+为 [DeepSeek Harness (DSH)](https://github.com/deepseek-ai/dsh) 打造的通用「模型优先」选择器插件与可用于插件开发者复用 React 组件库。
+
+</div>
+
+## 特性
+
+- 🧭 **三级清晰交互**：一级菜单展示「模型 / 分组 / 推理等级」，按需下钻确认。
+- 🗂️ **友好名称与家族分组**：优先读取 `@earendil-works/pi-ai` 名称与分组。
+- 🏷️ **通用标签与倍率解析**：自动解析 `@ [标签] 分组名` 与倍率，支持自定义识别器链。
+- ✨ **精炼触发器排版**：支持 `[标签] 模型名 [倍率] 推理等级`。
+- ⚡ **开箱即用默认模式**：支持受控模式，也支持 `<ModelSelect default />` 直接读写 DSH 默认模型。
+- 🎚️ **可选思考强度滑块**：默认关闭，支持紧凑 / 块面 / 胶囊样式、流光 / 渐变动画（最高档触发）。
+- 🔌 **可选输入栏接管**：内置「设置 → 模型选择器」，默认关闭，开启后低优先级接管主对话模型选择器。
 
 ## 预览
 
@@ -14,26 +34,30 @@
 | --- | --- |
 | ![渠道分组与标签倍率](./docs/screenshots/provider-list.png) | ![内联思考强度滑块](./docs/screenshots/reasoning-slider.png) |
 
-## 特性
+## 安装（User）
 
-- **三级清晰交互**：一级菜单展示「模型 / 分组 / 推理等级」，按需下钻确认。
-- **友好名称与家族分组**：优先读取 `@earendil-works/pi-ai` 名称与分组。
-- **通用标签与倍率解析**：自动解析 `@ [标签] 分组名` 与倍率，支持自定义识别器链。
-- **精炼触发器排版**：支持 `[标签] 模型名 [倍率] 推理等级`。
-- **开箱即用默认模式**：支持受控模式，也支持 `<ModelSelect default />` 直接读写 DSH 默认模型。
-- **可选思考强度滑块**：默认关闭，支持紧凑 / 块面 / 胶囊样式、流光 / 渐变动画（最高档触发）。
-- **可选输入栏接管**：内置「设置 → 模型选择器」，默认关闭，开启后低优先级接管主对话模型选择器。
-
-## 安装与集成
+在官方插件中安装 dsh-unified-model 插件。
 
 ```bash
-pnpm add dsh-unified-model
+dsh plugin --profile web add dsh-unified-model
+```
+
+在 设置 → 插件 中启用，并插件页中启用替换默认模型选择器。
+
+## 集成（Lib）
+
+面向 DSH 插件开发者：安装依赖并在 `cordis.patch.yml` 中声明 `dsh-unified-model` 与 `dsh-taiwind`，即可复用宿主模型元数据接口与样式，在客户端直接引入 `<ModelSelect />`。
+
+```bash
+pnpm add dsh-unified-model dsh-taiwind
 ```
 
 在插件的 `cordis.patch.yml` 中引入：
 
 ```yaml
 - insert:
+    - id: your-plugin-id
+      name: your-plugin-id
     - id: dsh-unified-model
       name: dsh-unified-model
     - id: dsh-taiwind
@@ -44,15 +68,17 @@ pnpm add dsh-unified-model
 
 ### 受控模式
 
+由调用方自行管理选中状态，适用于多角色配置、任务参数表单等场景；`catalog` 可显式传入，省略时自动读取 DSH 宿主模型目录。
+
 ```tsx
 import { ModelSelect } from 'dsh-unified-model'
 
-export function RoleModelPicker({ catalog, value, onSelect }) {
+export function RoleModelPicker({ catalog, value, onChange }) {
   return (
     <ModelSelect
       catalog={catalog}
       value={value}
-      onSelect={onSelect}
+      onChange={onChange}
     />
   )
 }
@@ -60,24 +86,31 @@ export function RoleModelPicker({ catalog, value, onSelect }) {
 
 ### 默认模型模式
 
+传入 `default` 即可直接读写 DSH 宿主全局默认模型，无需维护外部状态。
+
 ```tsx
 import { ModelSelect } from 'dsh-unified-model'
 
 export function DefaultModelPicker() {
-  return <ModelSelect default reasoningSlider />
+  return <ModelSelect default />
 }
 ```
 
-### 自定义思考强度滑块
+### 思考强度滑块
+
+可选的内联思考强度滑块 `reasoningSlider` 参考并精简自 [dsh-yet-another-slider-thingy](https://github.com/Traveritas/dsh-yet-another-slider-thingy)（MIT），保留了紧凑 / 块面 / 胶囊样式、逐档 / 平滑拖动、刻度标签及流光 / 渐变动画，并自动跟随 DSH 原生主题。
 
 ```tsx
-import { ModelSelect } from 'dsh-unified-model'
+export function DefaultModelPicker() {
+  return <ModelSelect default reasoningSlider />
+}
 
-export function StyledModelPicker({ value, onSelect }) {
+// 自定义思考强度滑块样式
+export function StyledModelPicker({ value, onChange }) {
   return (
     <ModelSelect
       value={value}
-      onSelect={onSelect}
+      onChange={onChange}
       reasoningSlider={{
         variant: 'pill',
         dragMode: 'smooth',
@@ -92,23 +125,146 @@ export function StyledModelPicker({ value, onSelect }) {
 }
 ```
 
-## 主要 Props
+## Props
 
-| Prop | 类型 | 默认值 | 说明 |
-| --- | --- | --- | --- |
-| `default` | `boolean` | `false` | 直接读写 DSH 宿主默认模型与目录 |
-| `catalog` | `ModelCatalogLike` | 宿主目录 | 自定义模型目录 |
-| `value` | `ModelSelectionValue \| null` | `null` | 当前选中值 |
-| `onSelect` | `(selection) => Promise<boolean> \| boolean \| void` | — | 提交选中回调 |
-| `showLabels` | `boolean` | `false` | 是否在触发器左侧显示方括号标签胶囊 |
-| `showRatio` | `boolean` | `true` | 是否显示倍率胶囊 |
-| `modelMetadata` | `ModelMetadataTable` | 宿主 `pi-ai` | 自定义显示名称与家族分组元数据 |
-| `reasoningSlider` | `boolean \| ReasoningSliderConfig` | `false` | 启用并配置内联思考强度滑块 |
-| `triggerVariant` | `'button' \| 'composer'` | `'button'` | 触发按钮形态 |
-| `labelRecognizers` | `readonly ModelLabelRecognizer[]` | 默认链 | 自定义标签识别器链 |
-| `multiplierRecognizers` | `readonly MultiplierRecognizer[]` | 默认链 | 自定义倍率识别器链 |
+<!-- automd:jsdocs src="./src/utils/model-select-props.ts" headingLevel=2 -->
 
-## 开发与验证
+### `catalog`
+
+- **Type**: `ModelCatalogLike`
+- **Default**: `{}`
+
+Custom model catalog containing provider groups and optional failures. Automatically loads from the DSH host when omitted.
+
+### `className`
+
+- **Type**: `string`
+- **Default**: `undefined`
+
+Extra CSS class name applied to the root container element.
+
+### `default`
+
+- **Type**: `boolean`
+- **Default**: `false`
+
+Bind directly to the DSH host default model and catalog instead of managing selection externally.
+
+### `disabled`
+
+- **Type**: `boolean`
+- **Default**: `false`
+
+Disable trigger interaction and menu actions.
+
+### `error`
+
+- **Type**: `string | null`
+- **Default**: `null`
+
+Error message shown inside the model list pane with a retry action.
+
+### `labelRecognizers`
+
+- **Type**: `readonly ModelLabelRecognizer[]`
+- **Default**: `{}`
+
+Custom ordered recognizer chain for parsing model variant labels (`base @ [tag] group`).
+
+### `loading`
+
+- **Type**: `boolean`
+- **Default**: `false`
+
+Display a loading state while fetching the model catalog.
+
+### `locale`
+
+- **Type**: `'zh' | 'en' | 'auto'`
+- **Default**: `"auto"`
+
+UI language override (`'zh'`, `'en'`, or `'auto'` to follow the document/browser locale).
+
+### `metadata`
+
+- **Type**: `ModelMetadataTable`
+- **Default**: `{}`
+
+Custom display-name and family-group metadata table. Automatically fetched from `@earendil-works/pi-ai` via the host plugin when omitted.
+
+### `multiplierRecognizers`
+
+- **Type**: `readonly MultiplierRecognizer[]`
+- **Default**: `{}`
+
+Custom ordered recognizer chain for parsing billing multipliers from descriptions or badges.
+
+### `onChange`
+
+- **Type**: `(selection: ModelSelectionValue) => Promise<boolean> | boolean | void`
+- **Default**: `{}`
+
+Callback invoked when the user commits a model, variant, or reasoning effort change. Return `false` to keep the menu open.
+
+### `onReload`
+
+- **Type**: `() => void`
+- **Default**: `{}`
+
+Callback invoked when the user clicks reload on an error or provider failure banner.
+
+### `pending`
+
+- **Type**: `ModelSelectionValue | null`
+- **Default**: `null`
+
+Pending model selection currently being persisted, used to render an inline loading indicator.
+
+### `reasoningSlider`
+
+- **Type**: `boolean | ReasoningSliderConfig`
+- **Default**: `false`
+
+Enable and configure the inline reasoning effort slider (`compact` / `block` / `pill`, drag mode, ticks, and `flow` / `gradient` effects).
+
+### `showGroup`
+
+- **Type**: `boolean`
+- **Default**: `true`
+
+Show the "Group" entry row in the root menu for direct variant/provider switching.
+
+### `showLabels`
+
+- **Type**: `boolean`
+- **Default**: `false`
+
+Show parsed bracket tags as colored capsules on the left side of the trigger button. Variant tags inside the dropdown are always shown.
+
+### `showRatio`
+
+- **Type**: `boolean`
+- **Default**: `true`
+
+Show parsed billing multiplier (`<1` discount green, `=1` neutral, `>1` surcharge amber) on the trigger and variant rows.
+
+### `triggerVariant`
+
+- **Type**: `'button' | 'composer'`
+- **Default**: `"button"`
+
+Trigger button layout variant: `'button'` for forms and settings, or `'composer'` for the conversation input bar.
+
+### `value`
+
+- **Type**: `ModelSelectionValue | null`
+- **Default**: `null`
+
+Controlled current model selection value (`null` when unset). Automatically synced with the host default when `default` is `true`.
+
+<!-- /automd -->
+
+## Contribution
 
 ```bash
 pnpm install --frozen-lockfile
@@ -120,4 +276,17 @@ pnpm run build
 
 ## License
 
-[MIT](./LICENSE.md)
+Published under the [MIT](./LICENSE.md) license.
+
+<!-- Badges -->
+
+[npm-version-src]: https://img.shields.io/npm/v/dsh-unified-model?style=flat&colorA=080f12&colorB=1fa669
+[npm-version-href]: https://npmjs.com/package/dsh-unified-model
+[npm-downloads-src]: https://img.shields.io/npm/dm/dsh-unified-model?style=flat&colorA=080f12&colorB=1fa669
+[npm-downloads-href]: https://npmjs.com/package/dsh-unified-model
+[bundle-src]: https://img.shields.io/bundlephobia/minzip/dsh-unified-model?style=flat&colorA=080f12&colorB=1fa669&label=minzip
+[bundle-href]: https://bundlephobia.com/result?p=dsh-unified-model
+[license-src]: https://img.shields.io/github/license/undsh/dsh-unified-model.svg?style=flat&colorA=080f12&colorB=1fa669
+[license-href]: https://github.com/undsh/dsh-unified-model/blob/main/LICENSE.md
+[jsdocs-src]: https://img.shields.io/badge/jsdocs-reference-080f12?style=flat&colorA=080f12&colorB=1fa669
+[jsdocs-href]: https://www.jsdocs.io/package/dsh-unified-model

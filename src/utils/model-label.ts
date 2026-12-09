@@ -1,59 +1,97 @@
+/** Parsed bracket tag with deterministic HSL hue for color-coded capsule rendering. */
 export interface ModelVariantTag {
+  /** Trimmed tag text inside `[...]`. */
   readonly text: string
+  /** Deterministic hue angle (`0`–`359`) derived from `text`. */
   readonly hue: number
 }
 
+/** Result of parsing a model display name into base model name, bracket tags, and group name. */
 export interface ParsedModelLabel {
+  /** Base model identifier or name before the variant separator. */
   readonly baseName: string
+  /** Raw variant suffix after the separator, if present. */
   readonly variantText?: string
+  /** Leading bracket tags parsed from `variantText`. */
   readonly tags: readonly ModelVariantTag[]
+  /** Remaining variant/group name after stripping leading tags. */
   readonly groupName: string
 }
 
+/** Recognizer function that parses a model display name into structured variant metadata. */
 export type ModelLabelRecognizer = (name: string) => ParsedModelLabel | undefined
 
+/** Semantic visual tone for billing multipliers (`<1` discount, `=1` neutral, `>1` surcharge). */
 export type MultiplierTone = 'discount' | 'neutral' | 'surcharge'
 
+/** Parsed billing multiplier with numeric value, formatted label, and semantic tone. */
 export interface ParsedMultiplier {
+  /** Positive numeric multiplier (e.g. `0.5`, `1`, `1.5`). */
   readonly value: number
+  /** Compact formatted label (e.g. `'0.5x'`). */
   readonly label: string
+  /** Color tone derived from `value`. */
   readonly tone: MultiplierTone
 }
 
+/** Candidate text fields searched when extracting a model's billing multiplier. */
 export interface MultiplierSource {
+  /** Optional model description text. */
   readonly description?: string
+  /** Optional resolved badge text. */
   readonly badgeText?: string
 }
 
+/** Recognizer function that extracts a billing multiplier from free text. */
 export type MultiplierRecognizer = (text: string) => ParsedMultiplier | undefined
 
+/** Optional badge metadata attached to a catalog model entry. */
 export interface ModelBadgeLike {
+  /** Plain text or locale-keyed badge text map. */
   readonly text: string | Record<string, string>
+  /** Semantic badge tone. */
   readonly tone: 'info' | 'success' | 'warning' | 'neutral'
 }
 
+/** Single reasoning effort option exposed by a model. */
 export interface ModelReasoningEffortLike {
+  /** Effort identifier sent to the host/provider. */
   readonly id: string
+  /** Display label shown in menus and slider ticks. */
   readonly name: string
+  /** Optional effort description. */
   readonly description?: string
 }
 
+/** Reasoning capability metadata for a model. */
 export interface ModelReasoningLike {
+  /** Supported reasoning effort levels in ascending order. */
   readonly efforts: readonly ModelReasoningEffortLike[]
+  /** Default effort identifier when the user has not chosen one. */
   readonly defaultEffort?: string
 }
 
+/** Minimal model entry shape required by `<ModelSelect />`. */
 export interface CatalogModelLike {
+  /** Model identifier within its provider. */
   readonly id: string
+  /** Raw model display name (may contain `base @ [tag] group`). */
   readonly name: string
+  /** Optional description (may contain billing multiplier text). */
   readonly description?: string
+  /** Optional reasoning effort capabilities. */
   readonly reasoning?: ModelReasoningLike
+  /** Optional extra badge metadata. */
   readonly badge?: ModelBadgeLike
 }
 
+/** Minimal provider group shape required by `<ModelSelect />`. */
 export interface CatalogProviderLike<M extends CatalogModelLike = CatalogModelLike> {
+  /** Provider identifier. */
   readonly id: string
+  /** Provider display name. */
   readonly name: string
+  /** Models offered under this provider. */
   readonly models: readonly M[]
 }
 

@@ -17,6 +17,7 @@ packages:
 allowBuilds:
   '@deepseek-ai/dsh-subprocess-local': false
   '@google/genai': false
+  '@parcel/watcher': false
   dsh-unified-model: true
   esbuild: true
   koffi: false

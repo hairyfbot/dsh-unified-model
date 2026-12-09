@@ -42,29 +42,45 @@ interface EffortChoice {
   readonly label: string
 }
 
+/** Props for the unified model-first selector component `<ModelSelect />`. */
 export interface ModelSelectProps {
   /** Bind directly to the DSH host default model and catalog. Defaults to `false`. */
   readonly default?: boolean
+  /** Custom model catalog. Automatically loads from the DSH host when omitted. */
   readonly catalog?: ModelCatalogLike
+  /** Controlled current selection value (`null` when unset). */
   readonly value?: ModelSelectionValue | null
+  /** Selection currently being saved, shown with an inline ongoing indicator. */
   readonly pending?: ModelSelectionValue | null
+  /** Disable opening the menu and submitting changes. Defaults to `false`. */
   readonly disabled?: boolean
+  /** Show a loading state while fetching models. Defaults to `false`. */
   readonly loading?: boolean
+  /** Error message displayed inside the menu with a retry button. */
   readonly error?: string | null
+  /** Callback triggered when the user clicks retry on an error banner. */
   readonly onReload?: () => void
-  readonly onSelect?: (selection: ModelSelectionValue) => Promise<boolean> | boolean | void
-  /** Render parsed bracket tags on the trigger button. Defaults to `false`. */
+  /** Callback invoked when a model, variant, or reasoning effort is committed. */
+  readonly onChange?: (selection: ModelSelectionValue) => Promise<boolean> | boolean | void
+  /** Show the "Group" entry row in the root menu for direct variant/provider switching. Defaults to `true`. */
+  readonly showGroup?: boolean
+  /** Render parsed bracket tags on the left of the trigger button. Defaults to `false`. */
   readonly showLabels?: boolean
   /** Render parsed billing multiplier as a toned capsule. Defaults to `true`. */
   readonly showRatio?: boolean
-  /** Optional display-name and family-group metadata table. Defaults to host pi-ai metadata. */
-  readonly modelMetadata?: ModelMetadataTable
-  /** Enable and configure inline reasoning effort slider. Defaults to `false`. */
+  /** Optional display-name and family-group metadata table. Defaults to host `@earendil-works/pi-ai` metadata. */
+  readonly metadata?: ModelMetadataTable
+  /** Enable and configure the inline reasoning effort slider. Defaults to `false`. */
   readonly reasoningSlider?: boolean | ReasoningSliderConfig
+  /** Custom ordered recognizer chain for parsing variant labels. */
   readonly labelRecognizers?: readonly ModelLabelRecognizer[]
+  /** Custom ordered recognizer chain for parsing billing multipliers. */
   readonly multiplierRecognizers?: readonly MultiplierRecognizer[]
+  /** Trigger button layout variant (`'button'` or `'composer'`). Defaults to `'button'`. */
   readonly triggerVariant?: 'button' | 'composer'
+  /** UI locale (`'zh'`, `'en'`, or `'auto'`). Defaults to `'auto'`. */
   readonly locale?: UnifiedLocale | 'auto'
+  /** Extra CSS class name for the root wrapper. */
   readonly className?: string
 }
 
@@ -74,6 +90,7 @@ function orderModelProviders<P extends CatalogProviderLike>(groups: readonly P[]
     - (right.id === 'deepseek-account' ? 0 : right.id === 'deepseek-official' ? 1 : 2))
 }
 
+/** Unified model-first selector with 3-level navigation, variant tags, billing multipliers, and optional reasoning slider. */
 export function ModelSelect({
   default: useDefaultModel = false,
   catalog: catalogProp,
@@ -83,10 +100,11 @@ export function ModelSelect({
   loading: loadingProp = false,
   error: errorProp = null,
   onReload: onReloadProp,
-  onSelect: onSelectProp,
+  onChange: onChangeProp,
+  showGroup = true,
   showLabels = false,
   showRatio = true,
-  modelMetadata: modelMetadataProp,
+  metadata: metadataProp,
   reasoningSlider = false,
   labelRecognizers,
   multiplierRecognizers,
@@ -110,8 +128,8 @@ export function ModelSelect({
 
   const needsHostCatalog = catalogProp === undefined
   const host = useHostModelState(needsHostCatalog, useDefaultModel)
-  const hostMetadata = useHostModelMetadata(modelMetadataProp === undefined)
-  const metadata = modelMetadataProp ?? hostMetadata
+  const hostMetadata = useHostModelMetadata(metadataProp === undefined)
+  const metadata = metadataProp ?? hostMetadata
 
   const catalog = catalogProp ?? host.catalog ?? EMPTY_CATALOG
   const current: ModelSelectionValue | null = useDefaultModel
@@ -406,15 +424,15 @@ export function ModelSelect({
       const saved = await host.saveDefault(selection)
       if (!saved)
         return false
-      if (onSelectProp !== undefined) {
-        const result = await onSelectProp(selection)
+      if (onChangeProp !== undefined) {
+        const result = await onChangeProp(selection)
         return result !== false
       }
       return true
     }
-    if (onSelectProp === undefined)
+    if (onChangeProp === undefined)
       return true
-    const result = await onSelectProp(selection)
+    const result = await onChangeProp(selection)
     return result !== false
   }
 
@@ -712,7 +730,7 @@ export function ModelSelect({
                 <IconChevronRightOutlineRegular className="size-3 flex-none text-(--dsw-alias-menu-icon)" />
               </button>
 
-              {currentVariant !== undefined && currentModelKey !== undefined && (
+              {showGroup && currentVariant !== undefined && currentModelKey !== undefined && (
                 <button
                   ref={itemRef()}
                   type="button"

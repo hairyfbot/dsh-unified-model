@@ -8,12 +8,17 @@ import {
   shouldShowTickLabel,
 } from '@/utils/slider-config'
 
+/** Discrete option item rendered on `<ReasoningSlider />`. */
 export interface ReasoningSliderOption {
+  /** Stable React key for the effort stop. */
   readonly key: string
+  /** Effort identifier passed to `onCommit` (`undefined` for provider default). */
   readonly effort: string | undefined
+  /** Human-readable tick and header label. */
   readonly label: string
 }
 
+/** Inline discrete slider for selecting a model's reasoning effort level. */
 export function ReasoningSlider({
   label,
   options,
