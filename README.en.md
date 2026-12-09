@@ -127,6 +127,9 @@ export function StyledModelPicker({ value, onChange }) {
 
 ## Props
 
+<details>
+<summary>View full Props reference</summary>
+
 <!-- automd:jsdocs src="./src/utils/model-select-props.ts" headingLevel=2 -->
 
 ### `catalog`
@@ -263,6 +266,8 @@ Trigger button layout variant: `'button'` for forms and settings, or `'composer'
 Controlled current model selection value (`null` when unset). Automatically synced with the host default when `default` is `true`.
 
 <!-- /automd -->
+
+</details>
 
 ## Contribution
 
