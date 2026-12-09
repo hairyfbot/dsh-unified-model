@@ -159,9 +159,9 @@ declare function buildModelMetadataTable(providers: readonly {
 }[]): Record<string, ModelMetadataEntry>;
 /** Look up model metadata using exact, bare, compact, and undated candidate IDs. */
 declare function lookupModelMetadata(table: ModelMetadataTable | undefined, candidates: readonly (string | undefined)[]): ModelMetadataEntry | undefined;
-/** Convert a raw hyphenated model ID into a title-cased fallback label (`deepseek-flash` -> `Deepseek Flash`). */
+/** Convert a raw hyphenated or vendor-prefixed model ID into a readable fallback label (`grok-4-20-reasoning` -> `Grok 4 20 Reasoning`). */
 declare function formatFallbackModelId(rawId: string): string;
-/** Resolve display name and family group following `pi-ai > parsed name > title-cased ID` fallback order. */
+/** Resolve display name and family group following `pi-ai > parsed name > formatted ID` fallback order, inferring known families from model IDs when `pi-ai` has no entry. */
 declare function resolveModelDisplay({ metadata, candidateIds, parsedName, fallbackId }: {
   readonly metadata?: ModelMetadataTable;
   readonly candidateIds: readonly (string | undefined)[];

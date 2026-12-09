@@ -52,7 +52,7 @@ function ChoicePills<T extends string>({
   )
 }
 
-export function UnifiedModelSettingsSection(): ReactNode {
+export function UnifiedModelSettingsSection({ embedded = false }: { readonly embedded?: boolean } = {}): ReactNode {
   const locale = detectLocale('auto')
   const t = (key: UnifiedLocaleKey): string => translate(locale, key)
   const prefs = useUnifiedModelPreferences()
@@ -86,8 +86,12 @@ export function UnifiedModelSettingsSection(): ReactNode {
     <section className="flex min-w-0 flex-col gap-5 pb-6 text-[13px] leading-5 text-(--dsw-alias-label-primary)">
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h3 className="m-0 text-sm font-medium text-(--dsw-alias-label-primary)">{t('settingsTitle')}</h3>
-          <p className="m-0 mt-1 text-xs leading-5 text-(--dsw-alias-label-secondary)">{t('settingsDescription')}</p>
+          <h3 className="m-0 text-sm font-medium text-(--dsw-alias-label-primary)">
+            {embedded ? t('settingsSectionLabel') : t('settingsTitle')}
+          </h3>
+          {!embedded && (
+            <p className="m-0 mt-1 text-xs leading-5 text-(--dsw-alias-label-secondary)">{t('settingsDescription')}</p>
+          )}
         </div>
         <Button type="button" size="sm" variant="ghost" onClick={resetPreferences}>
           {t('settingsReset')}

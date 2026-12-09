@@ -12,6 +12,7 @@ const FIRST_PARTY_PROVIDER_GROUPS = {
 	"openai-codex": "OpenAI",
 	"google": "Google",
 	"zai": "Z.AI",
+	"z-ai": "Z.AI",
 	"zai-coding-cn": "Z.AI",
 	"moonshotai": "Moonshot",
 	"moonshotai-cn": "Moonshot",
@@ -19,67 +20,105 @@ const FIRST_PARTY_PROVIDER_GROUPS = {
 	"minimax": "MiniMax",
 	"minimax-cn": "MiniMax",
 	"xai": "xAI",
+	"x-ai": "xAI",
 	"mistral": "Mistral",
+	"mistralai": "Mistral",
 	"meta": "Meta",
+	"meta-llama": "Meta",
+	"qwen": "Qwen",
+	"tencent": "Tencent",
+	"bytedance": "ByteDance",
 	"xiaomi": "Xiaomi",
 	"ant-ling": "Ant"
 };
 const ID_PREFIX_GROUPS = [
 	{
-		pattern: /(?:^|[/.:])deepseek/iu,
+		pattern: /(?:^|[/.:-])deepseek/iu,
 		group: "DeepSeek"
 	},
 	{
-		pattern: /(?:^|[/.:])(anthropic|claude)/iu,
+		pattern: /(?:^|[/.:-])(anthropic|claude)/iu,
 		group: "Anthropic"
 	},
 	{
-		pattern: /(?:^|[/.:])(openai|gpt-|o1|o3|o4|chatgpt)/iu,
+		pattern: /(?:^|[/.:-])(openai|gpt(?:[-._\d]|$)|o[134](?:[-._]|$)|chatgpt|codex|sora|dall-?e)/iu,
 		group: "OpenAI"
 	},
 	{
-		pattern: /(?:^|[/.:])(google|gemini|gemma)/iu,
+		pattern: /(?:^|[/.:-])(google|gemini|gemma|imagen|veo)/iu,
 		group: "Google"
 	},
 	{
-		pattern: /(?:^|[/.:])(zai|zhipu|glm-)/iu,
+		pattern: /(?:^|[/.:-])(zai|zhipu|glm(?:[-._\d]|$)|cogview|cogvideo)/iu,
 		group: "Z.AI"
 	},
 	{
-		pattern: /(?:^|[/.:])(qwen|qwq)/iu,
+		pattern: /(?:^|[/.:-])(qwen|qwq|qvq|wan\d)/iu,
 		group: "Qwen"
 	},
 	{
-		pattern: /(?:^|[/.:])(moonshot|kimi)/iu,
+		pattern: /(?:^|[/.:-])(moonshot|kimi)/iu,
 		group: "Moonshot"
 	},
 	{
-		pattern: /(?:^|[/.:])minimax/iu,
+		pattern: /(?:^|[/.:-])(minimax|abab\d)/iu,
 		group: "MiniMax"
 	},
 	{
-		pattern: /(?:^|[/.:])(x-?ai|grok)/iu,
+		pattern: /(?:^|[/.:-])(x-?ai|grok)/iu,
 		group: "xAI"
 	},
 	{
-		pattern: /(?:^|[/.:])(mistral|codestral|pixtral|ministral|devstral|mixtral)/iu,
+		pattern: /(?:^|[/.:-])(mistral|codestral|pixtral|ministral|devstral|mixtral|magistral)/iu,
 		group: "Mistral"
 	},
 	{
-		pattern: /(?:^|[/.:])(meta|llama|muse-)/iu,
+		pattern: /(?:^|[/.:-])(meta|llama|muse-)/iu,
 		group: "Meta"
 	},
 	{
-		pattern: /(?:^|[/.:])(xiaomi|mimo)/iu,
+		pattern: /(?:^|[/.:-])(tencent|hunyuan|hy\d)/iu,
+		group: "Tencent"
+	},
+	{
+		pattern: /(?:^|[/.:-])(bytedance|doubao|seed(?:[-._\d]|$))/iu,
+		group: "ByteDance"
+	},
+	{
+		pattern: /(?:^|[/.:-])(xiaomi|mimo)/iu,
 		group: "Xiaomi"
 	},
 	{
-		pattern: /(?:^|[/.:])(amazon\.|nova-)/iu,
+		pattern: /(?:^|[/.:-])(amazon\.|nova-)/iu,
 		group: "Amazon"
 	},
 	{
-		pattern: /(?:^|[/.:])(ant-ling|ling-)/iu,
+		pattern: /(?:^|[/.:-])(ant-ling|ling-|bailing)/iu,
 		group: "Ant"
+	},
+	{
+		pattern: /(?:^|[/.:-])(stepfun|step-\d)/iu,
+		group: "StepFun"
+	},
+	{
+		pattern: /(?:^|[/.:-])(cohere|command-[ar])/iu,
+		group: "Cohere"
+	},
+	{
+		pattern: /(?:^|[/.:-])(flux(?:[-._\d]|$)|bfl)/iu,
+		group: "Black Forest Labs"
+	},
+	{
+		pattern: /(?:^|[/.:-])(midjourney|mj-)/iu,
+		group: "Midjourney"
+	},
+	{
+		pattern: /(?:^|[/.:-])kling/iu,
+		group: "Kling"
+	},
+	{
+		pattern: /(?:^|[/.:-])devin/iu,
+		group: "Cognition"
 	}
 ];
 function normalizeIdKey(raw) {

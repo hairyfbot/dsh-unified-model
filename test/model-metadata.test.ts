@@ -67,7 +67,96 @@ describe('resolveModelDisplay fallback chain', () => {
     })
   })
 
-  it('falls back to parsed name and Others group when pi-ai has no entry', () => {
+  it('falls back to formatted id and infers known family groups when pi-ai has no entry', () => {
+    expect(resolveModelDisplay({
+      metadata,
+      candidateIds: ['grok-4-20-reasoning', 'gateway/grok-4-20-reasoning'],
+      fallbackId: 'grok-4-20-reasoning',
+    })).toEqual({
+      displayName: 'Grok 4 20 Reasoning',
+      group: 'xAI',
+      source: 'raw',
+    })
+    expect(resolveModelDisplay({
+      metadata,
+      candidateIds: ['grok-4-20-non-reasoning', 'gateway/grok-4-20-non-reasoning'],
+      fallbackId: 'grok-4-20-non-reasoning',
+    })).toEqual({
+      displayName: 'Grok 4 20 Non Reasoning',
+      group: 'xAI',
+      source: 'raw',
+    })
+    expect(resolveModelDisplay({
+      metadata,
+      candidateIds: ['gemini-4-pro', 'gateway/gemini-4-pro'],
+      fallbackId: 'gemini-4-pro',
+    })).toEqual({
+      displayName: 'Gemini 4 Pro',
+      group: 'Google',
+      source: 'raw',
+    })
+    expect(resolveModelDisplay({
+      metadata,
+      candidateIds: ['gpt-5.4-codex', 'gateway/gpt-5.4-codex'],
+      fallbackId: 'gpt-5.4-codex',
+    })).toEqual({
+      displayName: 'GPT 5.4 Codex',
+      group: 'OpenAI',
+      source: 'raw',
+    })
+    expect(resolveModelDisplay({
+      metadata,
+      candidateIds: ['minimax-m2.5'],
+      fallbackId: 'minimax-m2.5',
+    })).toEqual({
+      displayName: 'MiniMax M2.5',
+      group: 'MiniMax',
+      source: 'raw',
+    })
+    expect(resolveModelDisplay({
+      metadata,
+      candidateIds: ['hy4flash-free'],
+      fallbackId: 'hy4flash-free',
+    })).toEqual({
+      displayName: 'Hy4flash Free',
+      group: 'Tencent',
+      source: 'raw',
+    })
+    expect(resolveModelDisplay({
+      metadata,
+      candidateIds: ['flux-kontext-pro'],
+      fallbackId: 'flux-kontext-pro',
+    })).toEqual({
+      displayName: 'Flux Kontext Pro',
+      group: 'Black Forest Labs',
+      source: 'raw',
+    })
+  })
+
+  it('prefers bare model family over proxy provider prefixes and keeps truly unknown models in Others', () => {
+    expect(resolveModelDisplay({
+      metadata,
+      candidateIds: ['openai-proxy/claude-4-6-sonnet'],
+      fallbackId: 'claude-4-6-sonnet',
+    })).toEqual({
+      displayName: 'Claude 4 6 Sonnet',
+      group: 'Anthropic',
+      source: 'raw',
+    })
+    expect(resolveModelDisplay({
+      metadata,
+      candidateIds: ['openai-proxy/custom-internal-v1'],
+      fallbackId: 'custom-internal-v1',
+    })).toEqual({
+      displayName: 'Custom Internal V1',
+      group: OTHER_MODEL_GROUP,
+      source: 'raw',
+    })
+    expect(formatFallbackModelId('deepseek-flash')).toBe('DeepSeek Flash')
+    expect(formatFallbackModelId('x-ai/grok-4-1-fast')).toBe('Grok 4 1 Fast')
+  })
+
+  it('still supports explicit parsedName override while inferring family group', () => {
     expect(resolveModelDisplay({
       metadata,
       candidateIds: ['custom-flash-1017'],
@@ -78,20 +167,6 @@ describe('resolveModelDisplay fallback chain', () => {
       group: OTHER_MODEL_GROUP,
       source: 'parsed',
     })
-  })
-
-  it('falls back to title-cased id and Others group when neither pi-ai nor parsed name exists', () => {
-    expect(resolveModelDisplay({
-      metadata,
-      candidateIds: ['custom-internal-v1'],
-      parsedName: '',
-      fallbackId: 'custom-internal-v1',
-    })).toEqual({
-      displayName: 'Custom Internal V1',
-      group: OTHER_MODEL_GROUP,
-      source: 'raw',
-    })
-    expect(formatFallbackModelId('deepseek-flash')).toBe('Deepseek Flash')
   })
 })
 

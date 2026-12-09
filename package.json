@@ -39,6 +39,7 @@
       "default": "./dist/component.js"
     },
     "./client": "./dist/client.cjs",
+    "./locale/*.json": "./locale/*.json",
     "./package.json": "./package.json"
   },
   "main": "./dist/index.js",
@@ -48,6 +49,7 @@
     "README.md",
     "cordis.patch.yml",
     "dist",
+    "locale",
     "src/main.css"
   ],
   "engines": {

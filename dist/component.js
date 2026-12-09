@@ -904,6 +904,7 @@ const FIRST_PARTY_PROVIDER_GROUPS = {
 	"openai-codex": "OpenAI",
 	"google": "Google",
 	"zai": "Z.AI",
+	"z-ai": "Z.AI",
 	"zai-coding-cn": "Z.AI",
 	"moonshotai": "Moonshot",
 	"moonshotai-cn": "Moonshot",
@@ -911,67 +912,105 @@ const FIRST_PARTY_PROVIDER_GROUPS = {
 	"minimax": "MiniMax",
 	"minimax-cn": "MiniMax",
 	"xai": "xAI",
+	"x-ai": "xAI",
 	"mistral": "Mistral",
+	"mistralai": "Mistral",
 	"meta": "Meta",
+	"meta-llama": "Meta",
+	"qwen": "Qwen",
+	"tencent": "Tencent",
+	"bytedance": "ByteDance",
 	"xiaomi": "Xiaomi",
 	"ant-ling": "Ant"
 };
 const ID_PREFIX_GROUPS = [
 	{
-		pattern: /(?:^|[/.:])deepseek/iu,
+		pattern: /(?:^|[/.:-])deepseek/iu,
 		group: "DeepSeek"
 	},
 	{
-		pattern: /(?:^|[/.:])(anthropic|claude)/iu,
+		pattern: /(?:^|[/.:-])(anthropic|claude)/iu,
 		group: "Anthropic"
 	},
 	{
-		pattern: /(?:^|[/.:])(openai|gpt-|o1|o3|o4|chatgpt)/iu,
+		pattern: /(?:^|[/.:-])(openai|gpt(?:[-._\d]|$)|o[134](?:[-._]|$)|chatgpt|codex|sora|dall-?e)/iu,
 		group: "OpenAI"
 	},
 	{
-		pattern: /(?:^|[/.:])(google|gemini|gemma)/iu,
+		pattern: /(?:^|[/.:-])(google|gemini|gemma|imagen|veo)/iu,
 		group: "Google"
 	},
 	{
-		pattern: /(?:^|[/.:])(zai|zhipu|glm-)/iu,
+		pattern: /(?:^|[/.:-])(zai|zhipu|glm(?:[-._\d]|$)|cogview|cogvideo)/iu,
 		group: "Z.AI"
 	},
 	{
-		pattern: /(?:^|[/.:])(qwen|qwq)/iu,
+		pattern: /(?:^|[/.:-])(qwen|qwq|qvq|wan\d)/iu,
 		group: "Qwen"
 	},
 	{
-		pattern: /(?:^|[/.:])(moonshot|kimi)/iu,
+		pattern: /(?:^|[/.:-])(moonshot|kimi)/iu,
 		group: "Moonshot"
 	},
 	{
-		pattern: /(?:^|[/.:])minimax/iu,
+		pattern: /(?:^|[/.:-])(minimax|abab\d)/iu,
 		group: "MiniMax"
 	},
 	{
-		pattern: /(?:^|[/.:])(x-?ai|grok)/iu,
+		pattern: /(?:^|[/.:-])(x-?ai|grok)/iu,
 		group: "xAI"
 	},
 	{
-		pattern: /(?:^|[/.:])(mistral|codestral|pixtral|ministral|devstral|mixtral)/iu,
+		pattern: /(?:^|[/.:-])(mistral|codestral|pixtral|ministral|devstral|mixtral|magistral)/iu,
 		group: "Mistral"
 	},
 	{
-		pattern: /(?:^|[/.:])(meta|llama|muse-)/iu,
+		pattern: /(?:^|[/.:-])(meta|llama|muse-)/iu,
 		group: "Meta"
 	},
 	{
-		pattern: /(?:^|[/.:])(xiaomi|mimo)/iu,
+		pattern: /(?:^|[/.:-])(tencent|hunyuan|hy\d)/iu,
+		group: "Tencent"
+	},
+	{
+		pattern: /(?:^|[/.:-])(bytedance|doubao|seed(?:[-._\d]|$))/iu,
+		group: "ByteDance"
+	},
+	{
+		pattern: /(?:^|[/.:-])(xiaomi|mimo)/iu,
 		group: "Xiaomi"
 	},
 	{
-		pattern: /(?:^|[/.:])(amazon\.|nova-)/iu,
+		pattern: /(?:^|[/.:-])(amazon\.|nova-)/iu,
 		group: "Amazon"
 	},
 	{
-		pattern: /(?:^|[/.:])(ant-ling|ling-)/iu,
+		pattern: /(?:^|[/.:-])(ant-ling|ling-|bailing)/iu,
 		group: "Ant"
+	},
+	{
+		pattern: /(?:^|[/.:-])(stepfun|step-\d)/iu,
+		group: "StepFun"
+	},
+	{
+		pattern: /(?:^|[/.:-])(cohere|command-[ar])/iu,
+		group: "Cohere"
+	},
+	{
+		pattern: /(?:^|[/.:-])(flux(?:[-._\d]|$)|bfl)/iu,
+		group: "Black Forest Labs"
+	},
+	{
+		pattern: /(?:^|[/.:-])(midjourney|mj-)/iu,
+		group: "Midjourney"
+	},
+	{
+		pattern: /(?:^|[/.:-])kling/iu,
+		group: "Kling"
+	},
+	{
+		pattern: /(?:^|[/.:-])devin/iu,
+		group: "Cognition"
 	}
 ];
 const MODEL_GROUP_ORDER = [
@@ -986,9 +1025,17 @@ const MODEL_GROUP_ORDER = [
 	"xAI",
 	"Mistral",
 	"Meta",
+	"Tencent",
+	"ByteDance",
 	"Xiaomi",
 	"Amazon",
-	"Ant"
+	"Ant",
+	"StepFun",
+	"Cohere",
+	"Black Forest Labs",
+	"Midjourney",
+	"Kling",
+	"Cognition"
 ];
 function normalizeIdKey(raw) {
 	return raw.trim().toLowerCase();
@@ -1014,6 +1061,33 @@ function inferModelGroupFromId(id) {
 	const normalized = normalizeIdKey(id);
 	if (normalized === "") return void 0;
 	for (const rule of ID_PREFIX_GROUPS) if (rule.pattern.test(normalized)) return rule.group;
+}
+/** Infer a canonical model family group across candidate model IDs, preferring bare model IDs over gateway provider prefixes. */
+function inferModelGroupFromIds(candidates) {
+	for (const raw of candidates) {
+		if (raw === void 0) continue;
+		const normalized = normalizeIdKey(raw);
+		if (normalized === "") continue;
+		const bare = bareIdKey(normalized);
+		if (bare !== "") {
+			const fromBare = inferModelGroupFromId(bare);
+			if (fromBare !== void 0) return fromBare;
+		}
+	}
+	for (const raw of candidates) {
+		if (raw === void 0) continue;
+		const normalized = normalizeIdKey(raw);
+		if (normalized === "") continue;
+		const slash = normalized.indexOf("/");
+		if (slash > 0) {
+			const providerPrefix = normalized.slice(0, slash);
+			const firstParty = FIRST_PARTY_PROVIDER_GROUPS[providerPrefix];
+			if (firstParty !== void 0) return firstParty;
+		} else {
+			const direct = inferModelGroupFromId(normalized);
+			if (direct !== void 0) return direct;
+		}
+	}
 }
 /** Build a lookup table of friendly model names and family groups from provider model lists. */
 function buildModelMetadataTable(providers) {
@@ -1080,29 +1154,68 @@ function lookupModelMetadata(table, candidates) {
 		}
 	}
 }
-/** Convert a raw hyphenated model ID into a title-cased fallback label (`deepseek-flash` -> `Deepseek Flash`). */
+const CANONICAL_TOKEN_CASE = {
+	ai: "AI",
+	api: "API",
+	chatgpt: "ChatGPT",
+	deepseek: "DeepSeek",
+	glm: "GLM",
+	gpt: "GPT",
+	hd: "HD",
+	minimax: "MiniMax",
+	o1: "o1",
+	o3: "o3",
+	o4: "o4",
+	openai: "OpenAI",
+	oss: "OSS",
+	qvq: "QvQ",
+	qwq: "QwQ",
+	r1: "R1",
+	stt: "STT",
+	swe: "SWE",
+	tts: "TTS",
+	v1: "V1",
+	v2: "V2",
+	v3: "V3",
+	v4: "V4",
+	v5: "V5",
+	vl: "VL",
+	xai: "xAI"
+};
+function formatFallbackToken(word) {
+	if (word === "") return "";
+	const lower = word.toLowerCase();
+	const canonical = CANONICAL_TOKEN_CASE[lower];
+	if (canonical !== void 0) return canonical;
+	if (word !== lower && word !== word.toUpperCase()) return word;
+	return `${word.charAt(0).toUpperCase()}${word.slice(1)}`;
+}
+/** Convert a raw hyphenated or vendor-prefixed model ID into a readable fallback label (`grok-4-20-reasoning` -> `Grok 4 20 Reasoning`). */
 function formatFallbackModelId(rawId) {
 	const trimmed = rawId.trim();
 	if (trimmed === "") return "";
-	return trimmed.replace(/-+/gu, " ").replace(/\s+/gu, " ").split(" ").map((word) => word === "" ? "" : `${word.charAt(0).toUpperCase()}${word.slice(1)}`).join(" ");
+	const withoutTilde = trimmed.startsWith("~") ? trimmed.slice(1) : trimmed;
+	const slash = withoutTilde.lastIndexOf("/");
+	return (slash >= 0 && slash < withoutTilde.length - 1 ? withoutTilde.slice(slash + 1) : withoutTilde).replace(/[-_]+/gu, " ").replace(/\s+/gu, " ").trim().split(" ").map(formatFallbackToken).join(" ");
 }
-/** Resolve display name and family group following `pi-ai > parsed name > title-cased ID` fallback order. */
+/** Resolve display name and family group following `pi-ai > parsed name > formatted ID` fallback order, inferring known families from model IDs when `pi-ai` has no entry. */
 function resolveModelDisplay({ metadata, candidateIds, parsedName, fallbackId }) {
+	const inferredGroup = inferModelGroupFromIds([...candidateIds, fallbackId]);
 	const hit = lookupModelMetadata(metadata, candidateIds);
 	if (hit !== void 0) return {
 		displayName: hit.name,
-		group: hit.group || "Others",
+		group: hit.group && hit.group !== "Others" ? hit.group : inferredGroup ?? "Others",
 		source: "pi-ai"
 	};
 	const trimmedParsed = parsedName?.trim() ?? "";
 	if (trimmedParsed !== "") return {
 		displayName: trimmedParsed,
-		group: OTHER_MODEL_GROUP,
+		group: inferredGroup ?? "Others",
 		source: "parsed"
 	};
 	return {
 		displayName: formatFallbackModelId(fallbackId),
-		group: OTHER_MODEL_GROUP,
+		group: inferredGroup ?? "Others",
 		source: "raw"
 	};
 }
@@ -1187,26 +1300,39 @@ function ModelSelect({ default: useDefaultModel = false, catalog: catalogProp, v
 	}, [current, mergedModels]);
 	const currentModelKey = currentMatch?.modelGroup.key;
 	const currentVariant = currentMatch?.variant;
-	const decoratedModels = useMemo(() => mergedModels.map((modelGroup) => {
-		const parsedName = modelGroup.variants.find((variant) => variant.parsed.groupName !== "")?.parsed.groupName;
-		const candidateIds = [
-			modelGroup.name,
-			...modelGroup.variants.map((variant) => `${variant.provider.id}/${variant.model.id}`),
-			...modelGroup.variants.map((variant) => variant.model.id)
-		];
-		const resolved = resolveModelDisplay({
-			metadata,
-			candidateIds,
-			parsedName,
-			fallbackId: modelGroup.name
+	const decoratedModels = useMemo(() => {
+		const resolvedItems = mergedModels.map((modelGroup) => {
+			const candidateIds = [
+				modelGroup.name,
+				...modelGroup.variants.map((variant) => variant.model.id),
+				...modelGroup.variants.map((variant) => `${variant.provider.id}/${variant.model.id}`)
+			];
+			const resolved = resolveModelDisplay({
+				metadata,
+				candidateIds,
+				fallbackId: modelGroup.name
+			});
+			return {
+				modelGroup,
+				displayName: resolved.displayName,
+				group: resolved.group
+			};
 		});
-		return {
-			modelGroup,
-			displayName: resolved.displayName,
-			group: resolved.group,
-			name: resolved.displayName === modelGroup.name ? resolved.displayName : `${resolved.displayName} ${modelGroup.name}`
-		};
-	}), [mergedModels, metadata]);
+		const displayNameCounts = /* @__PURE__ */ new Map();
+		for (const item of resolvedItems) {
+			const key = item.displayName.trim().toLowerCase();
+			displayNameCounts.set(key, (displayNameCounts.get(key) ?? 0) + 1);
+		}
+		return resolvedItems.map((item) => {
+			const normalizedDisplay = item.displayName.trim().toLowerCase();
+			const disambiguator = (displayNameCounts.get(normalizedDisplay) ?? 0) > 1 && item.modelGroup.name.trim().toLowerCase() !== normalizedDisplay ? item.modelGroup.name : void 0;
+			return {
+				...item,
+				disambiguator,
+				name: item.displayName === item.modelGroup.name ? item.displayName : `${item.displayName} ${item.modelGroup.name}`
+			};
+		});
+	}, [mergedModels, metadata]);
 	const showSearch = mergedModels.length > 4;
 	const filteredDecorated = useMemo(() => rankByName(decoratedModels, showSearch ? query.trim() : ""), [
 		decoratedModels,
@@ -1502,16 +1628,15 @@ function ModelSelect({ default: useDefaultModel = false, catalog: catalogProp, v
 		if (currentVariant !== void 0) return resolveModelDisplay({
 			metadata,
 			candidateIds: [
-				`${currentVariant.provider.id}/${currentVariant.model.id}`,
 				currentVariant.parsed.baseName,
-				currentVariant.model.id
+				currentVariant.model.id,
+				`${currentVariant.provider.id}/${currentVariant.model.id}`
 			],
-			parsedName: currentVariant.parsed.groupName,
 			fallbackId: currentVariant.parsed.baseName
 		});
 		if (current !== null) return resolveModelDisplay({
 			metadata,
-			candidateIds: [`${current.provider}/${current.model}`, current.model],
+			candidateIds: [current.model, `${current.provider}/${current.model}`],
 			fallbackId: current.model
 		});
 	}, [
@@ -1762,7 +1887,7 @@ function ModelSelect({ default: useDefaultModel = false, catalog: catalogProp, v
 							let modelRowIndex = 0;
 							return groupedModels.map((section) => /* @__PURE__ */ jsx(MenuGroup, {
 								label: section.family,
-								children: section.items.map(({ modelGroup, displayName }) => {
+								children: section.items.map(({ modelGroup, displayName, disambiguator }) => {
 									const index = modelRowIndex++;
 									const selected = currentModelKey === modelGroup.key;
 									const hasPending = pending !== null && modelGroup.variants.some((variant) => variant.provider.id === pending.provider && variant.model.id === pending.model);
@@ -1790,12 +1915,15 @@ function ModelSelect({ default: useDefaultModel = false, catalog: catalogProp, v
 										onClick: () => {
 											openProviders(modelGroup.key, "model");
 										},
-										children: [/* @__PURE__ */ jsx("span", {
+										children: [/* @__PURE__ */ jsxs("span", {
 											className: "flex min-w-0 flex-1 flex-col",
-											children: /* @__PURE__ */ jsx("span", {
+											children: [/* @__PURE__ */ jsx("span", {
 												className: "truncate text-[13px] leading-[18px] font-normal text-inherit",
 												children: displayName
-											})
+											}), disambiguator !== void 0 && /* @__PURE__ */ jsx("span", {
+												className: "truncate text-[11px] leading-[15px] text-(--dsw-alias-label-tertiary)",
+												children: disambiguator
+											})]
 										}), /* @__PURE__ */ jsxs("span", {
 											className: "flex flex-none items-center gap-1.5",
 											children: [modelGroup.variants.length > 1 && /* @__PURE__ */ jsx("span", {
@@ -1836,12 +1964,11 @@ function ModelSelect({ default: useDefaultModel = false, catalog: catalogProp, v
 							const variantDisplay = resolveModelDisplay({
 								metadata,
 								candidateIds: [
-									`${provider.id}/${variant.model.id}`,
 									variant.parsed.baseName,
-									variant.model.id
+									variant.model.id,
+									`${provider.id}/${variant.model.id}`
 								],
-								parsedName: variant.parsed.groupName,
-								fallbackId: variant.model.name
+								fallbackId: variant.parsed.baseName
 							});
 							return /* @__PURE__ */ jsxs("button", {
 								ref: itemRef(),

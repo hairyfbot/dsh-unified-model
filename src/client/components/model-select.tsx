@@ -187,28 +187,46 @@ export function ModelSelect({
   const currentModelKey = currentMatch?.modelGroup.key
   const currentVariant = currentMatch?.variant
 
-  const decoratedModels = useMemo(() => mergedModels.map((modelGroup) => {
-    const parsedName = modelGroup.variants.find(variant => variant.parsed.groupName !== '')?.parsed.groupName
-    const candidateIds = [
-      modelGroup.name,
-      ...modelGroup.variants.map(variant => `${variant.provider.id}/${variant.model.id}`),
-      ...modelGroup.variants.map(variant => variant.model.id),
-    ]
-    const resolved = resolveModelDisplay({
-      metadata,
-      candidateIds,
-      parsedName,
-      fallbackId: modelGroup.name,
+  const decoratedModels = useMemo(() => {
+    const resolvedItems = mergedModels.map((modelGroup) => {
+      const candidateIds = [
+        modelGroup.name,
+        ...modelGroup.variants.map(variant => variant.model.id),
+        ...modelGroup.variants.map(variant => `${variant.provider.id}/${variant.model.id}`),
+      ]
+      const resolved = resolveModelDisplay({
+        metadata,
+        candidateIds,
+        fallbackId: modelGroup.name,
+      })
+      return {
+        modelGroup,
+        displayName: resolved.displayName,
+        group: resolved.group,
+      }
     })
-    return {
-      modelGroup,
-      displayName: resolved.displayName,
-      group: resolved.group,
-      name: resolved.displayName === modelGroup.name
-        ? resolved.displayName
-        : `${resolved.displayName} ${modelGroup.name}`,
+
+    const displayNameCounts = new Map<string, number>()
+    for (const item of resolvedItems) {
+      const key = item.displayName.trim().toLowerCase()
+      displayNameCounts.set(key, (displayNameCounts.get(key) ?? 0) + 1)
     }
-  }), [mergedModels, metadata])
+
+    return resolvedItems.map((item) => {
+      const normalizedDisplay = item.displayName.trim().toLowerCase()
+      const duplicate = (displayNameCounts.get(normalizedDisplay) ?? 0) > 1
+      const disambiguator = duplicate && item.modelGroup.name.trim().toLowerCase() !== normalizedDisplay
+        ? item.modelGroup.name
+        : undefined
+      return {
+        ...item,
+        disambiguator,
+        name: item.displayName === item.modelGroup.name
+          ? item.displayName
+          : `${item.displayName} ${item.modelGroup.name}`,
+      }
+    })
+  }, [mergedModels, metadata])
 
   const showSearch = mergedModels.length > 4
   const filteredDecorated = useMemo(
@@ -578,18 +596,17 @@ export function ModelSelect({
       return resolveModelDisplay({
         metadata,
         candidateIds: [
-          `${currentVariant.provider.id}/${currentVariant.model.id}`,
           currentVariant.parsed.baseName,
           currentVariant.model.id,
+          `${currentVariant.provider.id}/${currentVariant.model.id}`,
         ],
-        parsedName: currentVariant.parsed.groupName,
         fallbackId: currentVariant.parsed.baseName,
       })
     }
     if (current !== null) {
       return resolveModelDisplay({
         metadata,
-        candidateIds: [`${current.provider}/${current.model}`, current.model],
+        candidateIds: [current.model, `${current.provider}/${current.model}`],
         fallbackId: current.model,
       })
     }
@@ -844,7 +861,7 @@ export function ModelSelect({
                   let modelRowIndex = 0
                   return groupedModels.map(section => (
                     <MenuGroup key={section.family} label={section.family}>
-                      {section.items.map(({ modelGroup, displayName }) => {
+                      {section.items.map(({ modelGroup, displayName, disambiguator }) => {
                         const index = modelRowIndex++
                         const selected = currentModelKey === modelGroup.key
                         const hasPending = pending !== null
@@ -880,6 +897,9 @@ export function ModelSelect({
                           >
                             <span className="flex min-w-0 flex-1 flex-col">
                               <span className="truncate text-[13px] leading-[18px] font-normal text-inherit">{displayName}</span>
+                              {disambiguator !== undefined && (
+                                <span className="truncate text-[11px] leading-[15px] text-(--dsw-alias-label-tertiary)">{disambiguator}</span>
+                              )}
                             </span>
                             <span className="flex flex-none items-center gap-1.5">
                               {modelGroup.variants.length > 1 && (
@@ -930,12 +950,11 @@ export function ModelSelect({
                       const variantDisplay = resolveModelDisplay({
                         metadata,
                         candidateIds: [
-                          `${provider.id}/${variant.model.id}`,
                           variant.parsed.baseName,
                           variant.model.id,
+                          `${provider.id}/${variant.model.id}`,
                         ],
-                        parsedName: variant.parsed.groupName,
-                        fallbackId: variant.model.name,
+                        fallbackId: variant.parsed.baseName,
                       })
                       return (
                         <button

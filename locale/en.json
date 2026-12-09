@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Unified Model Selector",
+    "description": "Model-first selector plugin and reusable React component for DSH with family grouping, variant tags, billing multipliers, and an inline reasoning effort slider."
+  }
+}
