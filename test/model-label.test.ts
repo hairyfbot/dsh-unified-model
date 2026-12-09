@@ -9,6 +9,11 @@ import {
   parseModelMultiplier,
   tagHueFor,
 } from '@/utils/model-label'
+import {
+  buildModelMetadataTable,
+  canonicalModelMergeKey,
+  resolveModelDisplay,
+} from '@/utils/model-metadata'
 
 describe('parseModelLabel', () => {
   it('keeps plain model names without separator intact', () => {
@@ -269,5 +274,65 @@ describe('normalizeModelMergeKey and mergeCatalogModels', () => {
     expect(plain.name).toBe('plain-only')
     expect(plain.variants).toHaveLength(1)
     expect(plain.providers).toHaveLength(1)
+  })
+
+  it('merges aliased IDs and display names into one canonical model group when resolveMergeKey is supplied', () => {
+    const metadata = buildModelMetadataTable([
+      {
+        id: 'deepseek',
+        models: [
+          { id: 'deepseek-flash', name: 'DeepSeek V4.1 Flash' },
+          { id: 'deepseek-v4-pro', name: 'DeepSeek V4 Pro' },
+        ],
+      },
+      {
+        id: 'anthropic',
+        models: [
+          { id: 'claude-opus-4-7', name: 'Claude Opus 4.7' },
+        ],
+      },
+    ])
+
+    const merged = mergeCatalogModels(
+      [
+        {
+          id: 'deepseek-account',
+          name: 'DeepSeek',
+          models: [
+            { id: 'deepseek-flash', name: 'DeepSeek V4.1 Flash' },
+            { id: 'deepseek-v4-pro', name: 'DeepSeek V4 Pro' },
+          ],
+        },
+        {
+          id: 'gateway',
+          name: 'Gateway',
+          models: [
+            { id: 'gw-1', name: 'DeepSeek-V4.1-Flash @ [低价] 线路 A', description: '0.5x' },
+            { id: 'gw-2', name: 'deepseek-flash @ [满血] DeepSeek 1017', description: '1x' },
+            { id: 'gw-3', name: 'DeepSeek-V4.1-Pro @ [高配] 线路 B', description: '1.5x' },
+            { id: 'gw-4', name: 'anthropic/claude-opus-4-7 @ [低价] Claude' },
+            { id: 'gw-5', name: 'claude-opus-4.7 @ [高速] Claude' },
+          ],
+        },
+      ],
+      {
+        resolveMergeKey: ({ provider, model, parsed }) => {
+          const resolved = resolveModelDisplay({
+            metadata,
+            candidateIds: [parsed.baseName, model.id, `${provider.id}/${model.id}`],
+            fallbackId: parsed.baseName,
+          })
+          return canonicalModelMergeKey(resolved.group, resolved.displayName)
+        },
+      },
+    )
+
+    expect(merged).toHaveLength(4)
+    expect(merged.map(group => ({ key: group.key, count: group.variants.length }))).toEqual([
+      { key: 'deepseek\0deepseek v4 1 flash', count: 3 },
+      { key: 'deepseek\0deepseek v4 pro', count: 1 },
+      { key: 'deepseek\0deepseek v4 1 pro', count: 1 },
+      { key: 'anthropic\0claude opus 4 7', count: 2 },
+    ])
   })
 })

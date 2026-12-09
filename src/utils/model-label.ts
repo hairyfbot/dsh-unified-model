@@ -117,10 +117,16 @@ export interface MergedModelGroup<P extends CatalogProviderLike> {
   readonly providers: readonly MergedProviderGroup<P>[]
 }
 
-export interface MergeCatalogModelsOptions {
+export interface MergeCatalogModelsOptions<P extends CatalogProviderLike = CatalogProviderLike> {
   readonly resolveBadgeText?: (text: string | Record<string, string>) => string
   readonly labelRecognizers?: readonly ModelLabelRecognizer[]
   readonly multiplierRecognizers?: readonly MultiplierRecognizer[]
+  /** Optional canonical merge key resolver to unify aliased model IDs and display names into one group. */
+  readonly resolveMergeKey?: (context: {
+    readonly provider: P
+    readonly model: ProviderModelOf<P>
+    readonly parsed: ParsedModelLabel
+  }) => string | undefined
 }
 
 const VARIANT_SEPARATOR = ' @ '
@@ -262,11 +268,12 @@ export function resolveBadgeText(text: string | Record<string, string>, isZh: bo
 
 export function mergeCatalogModels<P extends CatalogProviderLike>(
   providers: readonly P[],
-  options: MergeCatalogModelsOptions = {},
+  options: MergeCatalogModelsOptions<P> = {},
 ): readonly MergedModelGroup<P>[] {
   const resolveBadge = options.resolveBadgeText ?? (text => resolveBadgeText(text, true))
   const labelRecognizers = options.labelRecognizers ?? DEFAULT_LABEL_RECOGNIZERS
   const multiplierRecognizers = options.multiplierRecognizers ?? DEFAULT_MULTIPLIER_RECOGNIZERS
+  const resolveMergeKey = options.resolveMergeKey
 
   const buckets = new Map<string, {
     name: string
@@ -290,7 +297,10 @@ export function mergeCatalogModels<P extends CatalogProviderLike>(
         ...(multiplier === undefined ? {} : { multiplier }),
         multiplierFromBadge: fromDescription === undefined && fromBadge !== undefined,
       }
-      const normalized = normalizeModelMergeKey(parsed.baseName)
+      const resolvedKey = resolveMergeKey?.({ provider, model, parsed })?.trim()
+      const normalized = resolvedKey !== undefined && resolvedKey !== ''
+        ? resolvedKey
+        : normalizeModelMergeKey(parsed.baseName)
       const key = normalized === '' ? `${provider.id}\0${model.id}` : normalized
       let bucket = buckets.get(key)
       if (bucket === undefined) {

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { getPiAiModelMetadata } from '@/server/model-metadata'
 import {
   buildModelMetadataTable,
+  canonicalModelMergeKey,
   compareModelGroups,
   formatFallbackModelId,
   lookupModelMetadata,
@@ -43,6 +44,24 @@ describe('buildModelMetadataTable & lookupModelMetadata', () => {
       name: 'Claude Opus 4.7',
       group: 'Anthropic',
     })
+    expect(lookupModelMetadata(table, ['DeepSeek-V4.1-Flash'])).toEqual({
+      name: 'DeepSeek V4.1 Flash',
+      group: 'DeepSeek',
+    })
+  })
+})
+
+describe('canonicalModelMergeKey', () => {
+  it('normalizes separators and casing while keeping distinct versions separate', () => {
+    expect(canonicalModelMergeKey('DeepSeek', 'DeepSeek V4.1 Flash'))
+      .toBe(canonicalModelMergeKey('DeepSeek', 'DeepSeek-V4.1-Flash'))
+    expect(canonicalModelMergeKey('Anthropic', 'Claude Opus 4.7'))
+      .toBe(canonicalModelMergeKey('Anthropic', 'Claude Opus 4-7'))
+    expect(canonicalModelMergeKey('Z.AI', 'GLM-5.3'))
+      .toBe(canonicalModelMergeKey('Z.AI', 'GLM 5.3'))
+    expect(canonicalModelMergeKey('DeepSeek', 'DeepSeek V4 Pro'))
+      .not
+      .toBe(canonicalModelMergeKey('DeepSeek', 'DeepSeek V4.1 Pro'))
   })
 })
 

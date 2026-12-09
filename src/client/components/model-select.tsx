@@ -25,7 +25,7 @@ import { EMPTY_CATALOG, useHostModelMetadata, useHostModelState } from '@/client
 import { detectLocale, translate } from '@/client/locale'
 import { useUnifiedModelPreferences } from '@/client/preferences'
 import { mergeCatalogModels, resolveBadgeText } from '@/utils/model-label'
-import { compareModelGroups, resolveModelDisplay } from '@/utils/model-metadata'
+import { canonicalModelMergeKey, compareModelGroups, resolveModelDisplay } from '@/utils/model-metadata'
 import { resolveSliderConfig } from '@/utils/slider-config'
 
 type Pane = 'root' | 'model' | 'provider' | 'effort'
@@ -167,9 +167,17 @@ export function ModelSelect({
 
   const mergedModels = useMemo(() => mergeCatalogModels(groups, {
     resolveBadgeText: text => resolveBadgeText(text, isZh),
+    resolveMergeKey: ({ provider, model, parsed }) => {
+      const resolved = resolveModelDisplay({
+        metadata,
+        candidateIds: [parsed.baseName, model.id, `${provider.id}/${model.id}`],
+        fallbackId: parsed.baseName,
+      })
+      return canonicalModelMergeKey(resolved.group, resolved.displayName)
+    },
     ...(labelRecognizers === undefined ? {} : { labelRecognizers }),
     ...(multiplierRecognizers === undefined ? {} : { multiplierRecognizers }),
-  }), [groups, isZh, labelRecognizers, multiplierRecognizers])
+  }), [groups, isZh, metadata, labelRecognizers, multiplierRecognizers])
 
   const currentMatch = useMemo(() => {
     if (current === null)
@@ -189,20 +197,25 @@ export function ModelSelect({
 
   const decoratedModels = useMemo(() => {
     const resolvedItems = mergedModels.map((modelGroup) => {
+      const variantBaseNames = Array.from(new Set(modelGroup.variants.map(variant => variant.parsed.baseName).filter(Boolean)))
+      const variantModelIds = Array.from(new Set(modelGroup.variants.map(variant => variant.model.id).filter(Boolean)))
+      const preferredFallback = variantBaseNames.find(name => /\d\.\d/u.test(name)) ?? modelGroup.name
       const candidateIds = [
-        modelGroup.name,
-        ...modelGroup.variants.map(variant => variant.model.id),
+        ...variantBaseNames,
+        ...variantModelIds,
         ...modelGroup.variants.map(variant => `${variant.provider.id}/${variant.model.id}`),
       ]
       const resolved = resolveModelDisplay({
         metadata,
         candidateIds,
-        fallbackId: modelGroup.name,
+        fallbackId: preferredFallback,
       })
+      const searchAliases = Array.from(new Set([resolved.displayName, ...variantBaseNames, ...variantModelIds]))
       return {
         modelGroup,
         displayName: resolved.displayName,
         group: resolved.group,
+        searchName: searchAliases.join(' '),
       }
     })
 
@@ -219,11 +232,11 @@ export function ModelSelect({
         ? item.modelGroup.name
         : undefined
       return {
-        ...item,
+        modelGroup: item.modelGroup,
+        displayName: item.displayName,
+        group: item.group,
         disambiguator,
-        name: item.displayName === item.modelGroup.name
-          ? item.displayName
-          : `${item.displayName} ${item.modelGroup.name}`,
+        name: item.searchName,
       }
     })
   }, [mergedModels, metadata])
@@ -936,67 +949,101 @@ export function ModelSelect({
                 aria-label={activeModelGroup?.name ?? t('menuGroup')}
                 hidden={activeModelGroup === undefined || activeModelGroup.providers.length === 0}
               >
-                {activeModelGroup?.providers.map(({ provider, variants }) => (
-                  <MenuGroup key={provider.id} label={provider.displayName}>
-                    {variants.map((variant) => {
-                      const selected = current?.provider === provider.id && current.model === variant.model.id
-                      const rowPending = pending?.provider === provider.id && pending.model === variant.model.id
-                      const extraBadge = variant.model.badge !== undefined && !variant.multiplierFromBadge
-                        ? {
-                            text: resolveBadgeText(variant.model.badge.text, isZh),
-                            tone: variant.model.badge.tone,
-                          }
-                        : undefined
-                      const variantDisplay = resolveModelDisplay({
-                        metadata,
-                        candidateIds: [
-                          variant.parsed.baseName,
-                          variant.model.id,
-                          `${provider.id}/${variant.model.id}`,
-                        ],
-                        fallbackId: variant.parsed.baseName,
-                      })
-                      return (
-                        <button
-                          ref={itemRef()}
-                          type="button"
-                          role="menuitemradio"
-                          aria-checked={selected}
-                          className="box-border flex min-h-[34px] w-auto max-w-full min-w-full cursor-pointer items-center gap-1.5 rounded-[var(--dsw-radius-md)] border-0 bg-transparent px-[7px] py-[5px] text-left text-inherit outline-none hover:enabled:bg-(--dsw-alias-interactive-bg-hover) focus-visible:bg-(--dsw-alias-interactive-bg-hover) disabled:cursor-default disabled:text-(--dsw-alias-label-dimmed)"
-                          key={`${provider.id}:${variant.model.id}`}
-                          title={variant.model.name}
-                          disabled={busy}
-                          onClick={() => {
-                            choose({
-                              provider: provider.id,
-                              model: variant.model.id,
-                              ...(variant.model.reasoning?.defaultEffort === undefined
-                                ? {}
-                                : { reasoningEffort: variant.model.reasoning.defaultEffort }),
-                            })
-                          }}
-                        >
-                          <span className="flex min-w-0 flex-1 items-center overflow-hidden">
-                            <VariantRowContent
-                              modelName={variant.model.name}
-                              displayName={variantDisplay.displayName}
-                              parsed={variant.parsed}
-                              multiplier={variant.multiplier}
-                              badge={extraBadge}
-                              showLabels
-                              showRatio={showRatio}
-                            />
-                          </span>
-                          <span className="grid w-3.5 flex-none place-items-center text-(--dsw-alias-label-primary) [&_svg]:size-3.5">
-                            {rowPending
-                              ? <StateDot state="ongoing" />
-                              : selected ? <IconCheckOutlineRegular /> : null}
-                          </span>
-                        </button>
-                      )
-                    })}
-                  </MenuGroup>
-                ))}
+                {activeModelGroup?.providers.map(({ provider, variants }) => {
+                  const prepared = variants.map((variant) => {
+                    const extraBadge = variant.model.badge !== undefined && !variant.multiplierFromBadge
+                      ? {
+                          text: resolveBadgeText(variant.model.badge.text, isZh),
+                          tone: variant.model.badge.tone,
+                        }
+                      : undefined
+                    const variantDisplay = resolveModelDisplay({
+                      metadata,
+                      candidateIds: [
+                        variant.parsed.baseName,
+                        variant.model.id,
+                        `${provider.id}/${variant.model.id}`,
+                      ],
+                      fallbackId: variant.parsed.baseName,
+                    })
+                    const rowLabel = variant.parsed.variantText !== undefined
+                      ? variant.parsed.groupName
+                      : variantDisplay.displayName
+                    const signature = [
+                      variant.parsed.tags.map(tag => tag.text).join(','),
+                      rowLabel,
+                      variant.multiplier?.label ?? '',
+                      extraBadge?.text ?? '',
+                    ].join('\0').toLowerCase()
+                    return { variant, extraBadge, variantDisplay, signature }
+                  })
+
+                  const signatureCounts = new Map<string, number>()
+                  const signatureBaseCounts = new Map<string, number>()
+                  for (const entry of prepared) {
+                    signatureCounts.set(entry.signature, (signatureCounts.get(entry.signature) ?? 0) + 1)
+                    const baseKey = `${entry.signature}\0${entry.variant.parsed.baseName.toLowerCase()}`
+                    signatureBaseCounts.set(baseKey, (signatureBaseCounts.get(baseKey) ?? 0) + 1)
+                  }
+
+                  return (
+                    <MenuGroup key={provider.id} label={provider.displayName}>
+                      {prepared.map(({ variant, extraBadge, variantDisplay, signature }) => {
+                        const selected = current?.provider === provider.id && current.model === variant.model.id
+                        const rowPending = pending?.provider === provider.id && pending.model === variant.model.id
+                        const duplicateRow = (signatureCounts.get(signature) ?? 0) > 1
+                        const baseKey = `${signature}\0${variant.parsed.baseName.toLowerCase()}`
+                        const duplicateBase = (signatureBaseCounts.get(baseKey) ?? 0) > 1
+                        const rowDisambiguator = duplicateRow
+                          ? (!duplicateBase && variant.parsed.baseName !== '' ? variant.parsed.baseName : variant.model.id)
+                          : undefined
+                        return (
+                          <button
+                            ref={itemRef()}
+                            type="button"
+                            role="menuitemradio"
+                            aria-checked={selected}
+                            className="box-border flex min-h-[34px] w-auto max-w-full min-w-full cursor-pointer items-center gap-1.5 rounded-[var(--dsw-radius-md)] border-0 bg-transparent px-[7px] py-[5px] text-left text-inherit outline-none hover:enabled:bg-(--dsw-alias-interactive-bg-hover) focus-visible:bg-(--dsw-alias-interactive-bg-hover) disabled:cursor-default disabled:text-(--dsw-alias-label-dimmed)"
+                            key={`${provider.id}:${variant.model.id}`}
+                            title={variant.model.name}
+                            disabled={busy}
+                            onClick={() => {
+                              choose({
+                                provider: provider.id,
+                                model: variant.model.id,
+                                ...(variant.model.reasoning?.defaultEffort === undefined
+                                  ? {}
+                                  : { reasoningEffort: variant.model.reasoning.defaultEffort }),
+                              })
+                            }}
+                          >
+                            <span className="flex min-w-0 flex-1 flex-col overflow-hidden">
+                              <VariantRowContent
+                                modelName={variant.model.name}
+                                displayName={variantDisplay.displayName}
+                                parsed={variant.parsed}
+                                multiplier={variant.multiplier}
+                                badge={extraBadge}
+                                showLabels
+                                showRatio={showRatio}
+                              />
+                              {rowDisambiguator !== undefined && (
+                                <span className="truncate text-[11px] leading-[15px] text-(--dsw-alias-label-tertiary)">
+                                  {rowDisambiguator}
+                                </span>
+                              )}
+                            </span>
+                            <span className="grid w-3.5 flex-none place-items-center text-(--dsw-alias-label-primary) [&_svg]:size-3.5">
+                              {rowPending
+                                ? <StateDot state="ongoing" />
+                                : selected ? <IconCheckOutlineRegular /> : null}
+                            </span>
+                          </button>
+                        )
+                      })}
+                    </MenuGroup>
+                  )
+                })}
               </div>
               {!loading && (activeModelGroup === undefined || activeModelGroup.providers.length === 0) && (
                 <div className="p-2 text-xs leading-[18px] text-(--dsw-alias-label-tertiary)" role="status">{t('emptyProviders')}</div>

@@ -851,6 +851,7 @@ function mergeCatalogModels(providers, options = {}) {
 	const resolveBadge = options.resolveBadgeText ?? ((text) => resolveBadgeText(text, true));
 	const labelRecognizers = options.labelRecognizers ?? DEFAULT_LABEL_RECOGNIZERS;
 	const multiplierRecognizers = options.multiplierRecognizers ?? DEFAULT_MULTIPLIER_RECOGNIZERS;
+	const resolveMergeKey = options.resolveMergeKey;
 	const buckets = /* @__PURE__ */ new Map();
 	for (const provider of providers) for (const model of provider.models) {
 		const parsed = parseModelLabel(model.name, labelRecognizers);
@@ -865,7 +866,12 @@ function mergeCatalogModels(providers, options = {}) {
 			...multiplier === void 0 ? {} : { multiplier },
 			multiplierFromBadge: fromDescription === void 0 && fromBadge !== void 0
 		};
-		const normalized = normalizeModelMergeKey(parsed.baseName);
+		const resolvedKey = resolveMergeKey?.({
+			provider,
+			model,
+			parsed
+		})?.trim();
+		const normalized = resolvedKey !== void 0 && resolvedKey !== "" ? resolvedKey : normalizeModelMergeKey(parsed.baseName);
 		const key = normalized === "" ? `${provider.id}\0${model.id}` : normalized;
 		let bucket = buckets.get(key);
 		if (bucket === void 0) {
@@ -1126,6 +1132,11 @@ function getCompactIndex(table) {
 		const compacted = compactKey(key);
 		if (compacted !== "" && !index.has(compacted)) index.set(compacted, entry);
 	}
+	for (const [key, entry] of Object.entries(table)) {
+		if (key.includes("/")) continue;
+		const compactedName = compactKey(normalizeIdKey(entry.name));
+		if (compactedName !== "" && !index.has(compactedName)) index.set(compactedName, entry);
+	}
 	compactCache.set(table, index);
 	return index;
 }
@@ -1219,6 +1230,12 @@ function resolveModelDisplay({ metadata, candidateIds, parsedName, fallbackId })
 		source: "raw"
 	};
 }
+/** Build a canonical merge key from family group and display name so aliases (`deepseek-flash`, `DeepSeek-V4.1-Flash`, `DeepSeek V4.1 Flash`) merge into one row. */
+function canonicalModelMergeKey(group, displayName) {
+	const normalizedName = displayName.replace(/[-._\s]+/gu, " ").trim().toLowerCase();
+	if (normalizedName === "") return "";
+	return `${group.trim().toLowerCase()}\0${normalizedName}`;
+}
 /** Compare two family group names with known families first and `'Others'` always last. */
 function compareModelGroups(left, right) {
 	if (left === right) return 0;
@@ -1280,11 +1297,24 @@ function ModelSelect({ default: useDefaultModel = false, catalog: catalogProp, v
 	})), [catalog.groups, accountProviderName]);
 	const mergedModels = useMemo(() => mergeCatalogModels(groups, {
 		resolveBadgeText: (text) => resolveBadgeText(text, isZh),
+		resolveMergeKey: ({ provider, model, parsed }) => {
+			const resolved = resolveModelDisplay({
+				metadata,
+				candidateIds: [
+					parsed.baseName,
+					model.id,
+					`${provider.id}/${model.id}`
+				],
+				fallbackId: parsed.baseName
+			});
+			return canonicalModelMergeKey(resolved.group, resolved.displayName);
+		},
 		...labelRecognizers === void 0 ? {} : { labelRecognizers },
 		...multiplierRecognizers === void 0 ? {} : { multiplierRecognizers }
 	}), [
 		groups,
 		isZh,
+		metadata,
 		labelRecognizers,
 		multiplierRecognizers
 	]);
@@ -1302,20 +1332,29 @@ function ModelSelect({ default: useDefaultModel = false, catalog: catalogProp, v
 	const currentVariant = currentMatch?.variant;
 	const decoratedModels = useMemo(() => {
 		const resolvedItems = mergedModels.map((modelGroup) => {
+			const variantBaseNames = Array.from(new Set(modelGroup.variants.map((variant) => variant.parsed.baseName).filter(Boolean)));
+			const variantModelIds = Array.from(new Set(modelGroup.variants.map((variant) => variant.model.id).filter(Boolean)));
+			const preferredFallback = variantBaseNames.find((name) => /\d\.\d/u.test(name)) ?? modelGroup.name;
 			const candidateIds = [
-				modelGroup.name,
-				...modelGroup.variants.map((variant) => variant.model.id),
+				...variantBaseNames,
+				...variantModelIds,
 				...modelGroup.variants.map((variant) => `${variant.provider.id}/${variant.model.id}`)
 			];
 			const resolved = resolveModelDisplay({
 				metadata,
 				candidateIds,
-				fallbackId: modelGroup.name
+				fallbackId: preferredFallback
 			});
+			const searchAliases = Array.from(/* @__PURE__ */ new Set([
+				resolved.displayName,
+				...variantBaseNames,
+				...variantModelIds
+			]));
 			return {
 				modelGroup,
 				displayName: resolved.displayName,
-				group: resolved.group
+				group: resolved.group,
+				searchName: searchAliases.join(" ")
 			};
 		});
 		const displayNameCounts = /* @__PURE__ */ new Map();
@@ -1327,9 +1366,11 @@ function ModelSelect({ default: useDefaultModel = false, catalog: catalogProp, v
 			const normalizedDisplay = item.displayName.trim().toLowerCase();
 			const disambiguator = (displayNameCounts.get(normalizedDisplay) ?? 0) > 1 && item.modelGroup.name.trim().toLowerCase() !== normalizedDisplay ? item.modelGroup.name : void 0;
 			return {
-				...item,
+				modelGroup: item.modelGroup,
+				displayName: item.displayName,
+				group: item.group,
 				disambiguator,
-				name: item.displayName === item.modelGroup.name ? item.displayName : `${item.displayName} ${item.modelGroup.name}`
+				name: item.searchName
 			};
 		});
 	}, [mergedModels, metadata]);
@@ -1952,11 +1993,8 @@ function ModelSelect({ default: useDefaultModel = false, catalog: catalogProp, v
 					role: "menu",
 					"aria-label": activeModelGroup?.name ?? t("menuGroup"),
 					hidden: activeModelGroup === void 0 || activeModelGroup.providers.length === 0,
-					children: activeModelGroup?.providers.map(({ provider, variants }) => /* @__PURE__ */ jsx(MenuGroup, {
-						label: provider.displayName,
-						children: variants.map((variant) => {
-							const selected = current?.provider === provider.id && current.model === variant.model.id;
-							const rowPending = pending?.provider === provider.id && pending.model === variant.model.id;
+					children: activeModelGroup?.providers.map(({ provider, variants }) => {
+						const prepared = variants.map((variant) => {
 							const extraBadge = variant.model.badge !== void 0 && !variant.multiplierFromBadge ? {
 								text: resolveBadgeText(variant.model.badge.text, isZh),
 								tone: variant.model.badge.tone
@@ -1970,39 +2008,72 @@ function ModelSelect({ default: useDefaultModel = false, catalog: catalogProp, v
 								],
 								fallbackId: variant.parsed.baseName
 							});
-							return /* @__PURE__ */ jsxs("button", {
-								ref: itemRef(),
-								type: "button",
-								role: "menuitemradio",
-								"aria-checked": selected,
-								className: "box-border flex min-h-[34px] w-auto max-w-full min-w-full cursor-pointer items-center gap-1.5 rounded-[var(--dsw-radius-md)] border-0 bg-transparent px-[7px] py-[5px] text-left text-inherit outline-none hover:enabled:bg-(--dsw-alias-interactive-bg-hover) focus-visible:bg-(--dsw-alias-interactive-bg-hover) disabled:cursor-default disabled:text-(--dsw-alias-label-dimmed)",
-								title: variant.model.name,
-								disabled: busy,
-								onClick: () => {
-									choose({
-										provider: provider.id,
-										model: variant.model.id,
-										...variant.model.reasoning?.defaultEffort === void 0 ? {} : { reasoningEffort: variant.model.reasoning.defaultEffort }
-									});
-								},
-								children: [/* @__PURE__ */ jsx("span", {
-									className: "flex min-w-0 flex-1 items-center overflow-hidden",
-									children: /* @__PURE__ */ jsx(VariantRowContent, {
-										modelName: variant.model.name,
-										displayName: variantDisplay.displayName,
-										parsed: variant.parsed,
-										multiplier: variant.multiplier,
-										badge: extraBadge,
-										showLabels: true,
-										showRatio
-									})
-								}), /* @__PURE__ */ jsx("span", {
-									className: "grid w-3.5 flex-none place-items-center text-(--dsw-alias-label-primary) [&_svg]:size-3.5",
-									children: rowPending ? /* @__PURE__ */ jsx(StateDot, { state: "ongoing" }) : selected ? /* @__PURE__ */ jsx(IconCheckOutlineRegular, {}) : null
-								})]
-							}, `${provider.id}:${variant.model.id}`);
-						})
-					}, provider.id))
+							const rowLabel = variant.parsed.variantText !== void 0 ? variant.parsed.groupName : variantDisplay.displayName;
+							return {
+								variant,
+								extraBadge,
+								variantDisplay,
+								signature: [
+									variant.parsed.tags.map((tag) => tag.text).join(","),
+									rowLabel,
+									variant.multiplier?.label ?? "",
+									extraBadge?.text ?? ""
+								].join("\0").toLowerCase()
+							};
+						});
+						const signatureCounts = /* @__PURE__ */ new Map();
+						const signatureBaseCounts = /* @__PURE__ */ new Map();
+						for (const entry of prepared) {
+							signatureCounts.set(entry.signature, (signatureCounts.get(entry.signature) ?? 0) + 1);
+							const baseKey = `${entry.signature}\0${entry.variant.parsed.baseName.toLowerCase()}`;
+							signatureBaseCounts.set(baseKey, (signatureBaseCounts.get(baseKey) ?? 0) + 1);
+						}
+						return /* @__PURE__ */ jsx(MenuGroup, {
+							label: provider.displayName,
+							children: prepared.map(({ variant, extraBadge, variantDisplay, signature }) => {
+								const selected = current?.provider === provider.id && current.model === variant.model.id;
+								const rowPending = pending?.provider === provider.id && pending.model === variant.model.id;
+								const duplicateRow = (signatureCounts.get(signature) ?? 0) > 1;
+								const baseKey = `${signature}\0${variant.parsed.baseName.toLowerCase()}`;
+								const duplicateBase = (signatureBaseCounts.get(baseKey) ?? 0) > 1;
+								const rowDisambiguator = duplicateRow ? !duplicateBase && variant.parsed.baseName !== "" ? variant.parsed.baseName : variant.model.id : void 0;
+								return /* @__PURE__ */ jsxs("button", {
+									ref: itemRef(),
+									type: "button",
+									role: "menuitemradio",
+									"aria-checked": selected,
+									className: "box-border flex min-h-[34px] w-auto max-w-full min-w-full cursor-pointer items-center gap-1.5 rounded-[var(--dsw-radius-md)] border-0 bg-transparent px-[7px] py-[5px] text-left text-inherit outline-none hover:enabled:bg-(--dsw-alias-interactive-bg-hover) focus-visible:bg-(--dsw-alias-interactive-bg-hover) disabled:cursor-default disabled:text-(--dsw-alias-label-dimmed)",
+									title: variant.model.name,
+									disabled: busy,
+									onClick: () => {
+										choose({
+											provider: provider.id,
+											model: variant.model.id,
+											...variant.model.reasoning?.defaultEffort === void 0 ? {} : { reasoningEffort: variant.model.reasoning.defaultEffort }
+										});
+									},
+									children: [/* @__PURE__ */ jsxs("span", {
+										className: "flex min-w-0 flex-1 flex-col overflow-hidden",
+										children: [/* @__PURE__ */ jsx(VariantRowContent, {
+											modelName: variant.model.name,
+											displayName: variantDisplay.displayName,
+											parsed: variant.parsed,
+											multiplier: variant.multiplier,
+											badge: extraBadge,
+											showLabels: true,
+											showRatio
+										}), rowDisambiguator !== void 0 && /* @__PURE__ */ jsx("span", {
+											className: "truncate text-[11px] leading-[15px] text-(--dsw-alias-label-tertiary)",
+											children: rowDisambiguator
+										})]
+									}), /* @__PURE__ */ jsx("span", {
+										className: "grid w-3.5 flex-none place-items-center text-(--dsw-alias-label-primary) [&_svg]:size-3.5",
+										children: rowPending ? /* @__PURE__ */ jsx(StateDot, { state: "ongoing" }) : selected ? /* @__PURE__ */ jsx(IconCheckOutlineRegular, {}) : null
+									})]
+								}, `${provider.id}:${variant.model.id}`);
+							})
+						}, provider.id);
+					})
 				}), !loading && (activeModelGroup === void 0 || activeModelGroup.providers.length === 0) && /* @__PURE__ */ jsx("div", {
 					className: "p-2 text-xs leading-[18px] text-(--dsw-alias-label-tertiary)",
 					role: "status",
@@ -2040,4 +2111,4 @@ function ModelSelect({ default: useDefaultModel = false, catalog: catalogProp, v
 	});
 }
 //#endregion
-export { DEFAULT_GRADIENT_COLORS, DEFAULT_LABEL_RECOGNIZERS, DEFAULT_MULTIPLIER_RECOGNIZERS, DEFAULT_SLIDER_CONFIG, EMPTY_CATALOG, MODEL_GROUP_ORDER, ModelSelect, MultiplierChip, OTHER_MODEL_GROUP, ReasoningSlider, TriggerModelContent, VariantRowContent, VariantTagChip, atSeparatorLabelRecognizer, bareMultiplierRecognizer, buildModelMetadataTable, compareModelGroups, formatFallbackModelId, getPreferences, indexForRatio, inferModelGroupFromId, keywordMultiplierRecognizer, lookupModelMetadata, mergeCatalogModels, normalizeModelMergeKey, parseModelLabel, parseModelMultiplier, parseMultiplierFromText, parseVariantTags, ratioForIndex, refreshHostModelData, refreshHostModelMetadata, resetPreferences, resolveBadgeText, resolveModelDisplay, resolveSliderConfig, saveHostDefaultModel, setPreferences, shouldShowTickLabel, subscribePreferences, tagHueFor, updatePreferences, useHostModelMetadata, useHostModelState, useUnifiedModelPreferences };
+export { DEFAULT_GRADIENT_COLORS, DEFAULT_LABEL_RECOGNIZERS, DEFAULT_MULTIPLIER_RECOGNIZERS, DEFAULT_SLIDER_CONFIG, EMPTY_CATALOG, MODEL_GROUP_ORDER, ModelSelect, MultiplierChip, OTHER_MODEL_GROUP, ReasoningSlider, TriggerModelContent, VariantRowContent, VariantTagChip, atSeparatorLabelRecognizer, bareMultiplierRecognizer, buildModelMetadataTable, canonicalModelMergeKey, compareModelGroups, formatFallbackModelId, getPreferences, indexForRatio, inferModelGroupFromId, keywordMultiplierRecognizer, lookupModelMetadata, mergeCatalogModels, normalizeModelMergeKey, parseModelLabel, parseModelMultiplier, parseMultiplierFromText, parseVariantTags, ratioForIndex, refreshHostModelData, refreshHostModelMetadata, resetPreferences, resolveBadgeText, resolveModelDisplay, resolveSliderConfig, saveHostDefaultModel, setPreferences, shouldShowTickLabel, subscribePreferences, tagHueFor, updatePreferences, useHostModelMetadata, useHostModelState, useUnifiedModelPreferences };

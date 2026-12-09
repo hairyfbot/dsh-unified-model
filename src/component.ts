@@ -66,6 +66,7 @@ export type {
 } from '@/utils/model-label'
 export {
   buildModelMetadataTable,
+  canonicalModelMergeKey,
   compareModelGroups,
   formatFallbackModelId,
   inferModelGroupFromId,

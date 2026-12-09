@@ -103,10 +103,16 @@ interface MergedModelGroup<P extends CatalogProviderLike> {
   readonly variants: readonly ModelVariantEntry<P>[];
   readonly providers: readonly MergedProviderGroup<P>[];
 }
-interface MergeCatalogModelsOptions {
+interface MergeCatalogModelsOptions<P extends CatalogProviderLike = CatalogProviderLike> {
   readonly resolveBadgeText?: (text: string | Record<string, string>) => string;
   readonly labelRecognizers?: readonly ModelLabelRecognizer[];
   readonly multiplierRecognizers?: readonly MultiplierRecognizer[];
+  /** Optional canonical merge key resolver to unify aliased model IDs and display names into one group. */
+  readonly resolveMergeKey?: (context: {
+    readonly provider: P;
+    readonly model: ProviderModelOf<P>;
+    readonly parsed: ParsedModelLabel;
+  }) => string | undefined;
 }
 declare function tagHueFor(tag: string): number;
 declare function parseVariantTags(variantText: string): {
@@ -123,7 +129,7 @@ declare function parseMultiplierFromText(text: string | undefined, recognizers?:
 declare function parseModelMultiplier(source: MultiplierSource, recognizers?: readonly MultiplierRecognizer[]): ParsedMultiplier | undefined;
 declare function normalizeModelMergeKey(baseName: string): string;
 declare function resolveBadgeText(text: string | Record<string, string>, isZh: boolean): string;
-declare function mergeCatalogModels<P extends CatalogProviderLike>(providers: readonly P[], options?: MergeCatalogModelsOptions): readonly MergedModelGroup<P>[];
+declare function mergeCatalogModels<P extends CatalogProviderLike>(providers: readonly P[], options?: MergeCatalogModelsOptions<P>): readonly MergedModelGroup<P>[];
 //#endregion
 //#region src/utils/model-metadata.d.ts
 /** Normalized friendly display name and family group for a model ID. */
@@ -168,6 +174,8 @@ declare function resolveModelDisplay({ metadata, candidateIds, parsedName, fallb
   readonly parsedName?: string;
   readonly fallbackId: string;
 }): ResolvedModelDisplay;
+/** Build a canonical merge key from family group and display name so aliases (`deepseek-flash`, `DeepSeek-V4.1-Flash`, `DeepSeek V4.1 Flash`) merge into one row. */
+declare function canonicalModelMergeKey(group: string, displayName: string): string;
 /** Compare two family group names with known families first and `'Others'` always last. */
 declare function compareModelGroups(left: string, right: string): number;
 //#endregion
@@ -423,4 +431,4 @@ declare function subscribePreferences(listener: () => void): () => void;
 /** React hook subscribing to unified-model preferences via `useSyncExternalStore`. */
 declare function useUnifiedModelPreferences(): UnifiedModelPreferences;
 //#endregion
-export { type BuiltinModelSourceItem, type CatalogModelLike, type CatalogProviderLike, DEFAULT_GRADIENT_COLORS, DEFAULT_LABEL_RECOGNIZERS, DEFAULT_MULTIPLIER_RECOGNIZERS, DEFAULT_SLIDER_CONFIG, EMPTY_CATALOG, MODEL_GROUP_ORDER, type MergeCatalogModelsOptions, type MergedModelGroup, type MergedProviderGroup, type ModelBadgeLike, type ModelCatalogFailureLike, type ModelCatalogLike, type ModelLabelRecognizer, type ModelMetadataEntry, type ModelMetadataTable, type ModelReasoningEffortLike, type ModelReasoningLike, ModelSelect, type ModelSelectProps, type ModelSelectionValue, type ModelVariantEntry, type ModelVariantTag, MultiplierChip, type MultiplierRecognizer, type MultiplierSource, type MultiplierTone, OTHER_MODEL_GROUP, type ParsedModelLabel, type ParsedMultiplier, type ProviderModelOf, ReasoningSlider, type ReasoningSliderConfig, type ReasoningSliderDragMode, type ReasoningSliderEffect, type ReasoningSliderEffectOptions, type ReasoningSliderOption, type ReasoningSliderThumbShape, type ReasoningSliderThumbSize, type ReasoningSliderTicksMode, type ReasoningSliderTrailLength, type ReasoningSliderVariant, type ResolvedModelDisplay, type ResolvedReasoningSliderConfig, TriggerModelContent, type UnifiedModelPreferences, VariantRowContent, VariantTagChip, atSeparatorLabelRecognizer, bareMultiplierRecognizer, buildModelMetadataTable, compareModelGroups, formatFallbackModelId, getPreferences, indexForRatio, inferModelGroupFromId, keywordMultiplierRecognizer, lookupModelMetadata, mergeCatalogModels, normalizeModelMergeKey, parseModelLabel, parseModelMultiplier, parseMultiplierFromText, parseVariantTags, ratioForIndex, refreshHostModelData, refreshHostModelMetadata, resetPreferences, resolveBadgeText, resolveModelDisplay, resolveSliderConfig, saveHostDefaultModel, setPreferences, shouldShowTickLabel, subscribePreferences, tagHueFor, updatePreferences, useHostModelMetadata, useHostModelState, useUnifiedModelPreferences };
+export { type BuiltinModelSourceItem, type CatalogModelLike, type CatalogProviderLike, DEFAULT_GRADIENT_COLORS, DEFAULT_LABEL_RECOGNIZERS, DEFAULT_MULTIPLIER_RECOGNIZERS, DEFAULT_SLIDER_CONFIG, EMPTY_CATALOG, MODEL_GROUP_ORDER, type MergeCatalogModelsOptions, type MergedModelGroup, type MergedProviderGroup, type ModelBadgeLike, type ModelCatalogFailureLike, type ModelCatalogLike, type ModelLabelRecognizer, type ModelMetadataEntry, type ModelMetadataTable, type ModelReasoningEffortLike, type ModelReasoningLike, ModelSelect, type ModelSelectProps, type ModelSelectionValue, type ModelVariantEntry, type ModelVariantTag, MultiplierChip, type MultiplierRecognizer, type MultiplierSource, type MultiplierTone, OTHER_MODEL_GROUP, type ParsedModelLabel, type ParsedMultiplier, type ProviderModelOf, ReasoningSlider, type ReasoningSliderConfig, type ReasoningSliderDragMode, type ReasoningSliderEffect, type ReasoningSliderEffectOptions, type ReasoningSliderOption, type ReasoningSliderThumbShape, type ReasoningSliderThumbSize, type ReasoningSliderTicksMode, type ReasoningSliderTrailLength, type ReasoningSliderVariant, type ResolvedModelDisplay, type ResolvedReasoningSliderConfig, TriggerModelContent, type UnifiedModelPreferences, VariantRowContent, VariantTagChip, atSeparatorLabelRecognizer, bareMultiplierRecognizer, buildModelMetadataTable, canonicalModelMergeKey, compareModelGroups, formatFallbackModelId, getPreferences, indexForRatio, inferModelGroupFromId, keywordMultiplierRecognizer, lookupModelMetadata, mergeCatalogModels, normalizeModelMergeKey, parseModelLabel, parseModelMultiplier, parseMultiplierFromText, parseVariantTags, ratioForIndex, refreshHostModelData, refreshHostModelMetadata, resetPreferences, resolveBadgeText, resolveModelDisplay, resolveSliderConfig, saveHostDefaultModel, setPreferences, shouldShowTickLabel, subscribePreferences, tagHueFor, updatePreferences, useHostModelMetadata, useHostModelState, useUnifiedModelPreferences };

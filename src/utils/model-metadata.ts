@@ -230,6 +230,13 @@ function getCompactIndex(table: ModelMetadataTable): ReadonlyMap<string, ModelMe
     if (compacted !== '' && !index.has(compacted))
       index.set(compacted, entry)
   }
+  for (const [key, entry] of Object.entries(table)) {
+    if (key.includes('/'))
+      continue
+    const compactedName = compactKey(normalizeIdKey(entry.name))
+    if (compactedName !== '' && !index.has(compactedName))
+      index.set(compactedName, entry)
+  }
   compactCache.set(table, index)
   return index
 }
@@ -371,6 +378,18 @@ export function resolveModelDisplay({
     group: inferredGroup ?? OTHER_MODEL_GROUP,
     source: 'raw',
   }
+}
+
+/** Build a canonical merge key from family group and display name so aliases (`deepseek-flash`, `DeepSeek-V4.1-Flash`, `DeepSeek V4.1 Flash`) merge into one row. */
+export function canonicalModelMergeKey(group: string, displayName: string): string {
+  const normalizedName = displayName
+    .replace(/[-._\s]+/gu, ' ')
+    .trim()
+    .toLowerCase()
+  if (normalizedName === '')
+    return ''
+  const normalizedGroup = group.trim().toLowerCase()
+  return `${normalizedGroup}\0${normalizedName}`
 }
 
 /** Compare two family group names with known families first and `'Others'` always last. */
