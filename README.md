@@ -277,6 +277,13 @@ Trigger button layout variant: `'button'` for forms and settings, or `'composer'
 
 Controlled current model selection value (`null` when unset). Automatically synced with the host default when `default` is `true`.
 
+### `variant`
+
+- **Type**: `'ghost' | 'outline'`
+- **Default**: `"ghost"`
+
+Visual trigger border style: `'ghost'` for borderless hover pill, or `'outline'` for bordered form controls.
+
 <!-- /automd -->
 
 </details>

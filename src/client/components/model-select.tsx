@@ -42,6 +42,9 @@ interface EffortChoice {
   readonly label: string
 }
 
+/** Visual border style for the `<ModelSelect />` trigger (`'ghost'` borderless by default, or `'outline'` bordered). */
+export type ModelSelectVariant = 'ghost' | 'outline'
+
 /** Props for the unified model-first selector component `<ModelSelect />`. */
 export interface ModelSelectProps {
   /** Bind directly to the DSH host default model and catalog. Defaults to `false`. */
@@ -76,6 +79,8 @@ export interface ModelSelectProps {
   readonly labelRecognizers?: readonly ModelLabelRecognizer[]
   /** Custom ordered recognizer chain for parsing billing multipliers. */
   readonly multiplierRecognizers?: readonly MultiplierRecognizer[]
+  /** Visual trigger border style (`'ghost'` borderless by default, or `'outline'` with border). Defaults to `'ghost'`. */
+  readonly variant?: ModelSelectVariant
   /** Trigger button layout variant (`'button'` or `'composer'`). Defaults to `'button'`. */
   readonly triggerVariant?: 'button' | 'composer'
   /** UI locale (`'zh'`, `'en'`, or `'auto'`). Defaults to `'auto'`. */
@@ -108,6 +113,7 @@ export function ModelSelect({
   reasoningSlider = false,
   labelRecognizers,
   multiplierRecognizers,
+  variant = 'ghost',
   triggerVariant = 'button',
   locale: localeProp = 'auto',
   className,
@@ -655,9 +661,13 @@ export function ModelSelect({
     ? modelLabel
     : `${currentDisplay?.displayName ?? currentVariant.parsed.baseName} @ ${currentVariant.provider.displayName}`
 
+  const surfaceClassName = variant === 'outline'
+    ? 'border border-solid border-(--dsw-alias-border-l3) bg-(--dsw-alias-bg-layer-2) text-(--dsw-alias-label-primary)'
+    : 'border-0 bg-transparent text-(--dsw-alias-label-secondary)'
+
   const triggerClassName = triggerVariant === 'composer'
-    ? 'inline-flex h-7 max-w-[min(360px,45cqw)] min-w-0 cursor-pointer items-center gap-1 rounded-[var(--dsw-radius-sm)] border-0 bg-transparent pr-1.5 pl-2 text-[13px] leading-5 font-normal text-(--dsw-alias-label-secondary) outline-none transition-colors hover:bg-(--dsw-alias-interactive-bg-hover) aria-[expanded=true]:bg-(--dsw-alias-interactive-bg-hover) focus-visible:ring-2 focus-visible:ring-(--dsw-alias-state-business-primary) disabled:cursor-default disabled:text-(--dsw-alias-label-dimmed) data-[selection-focus]:focus-visible:ring-0'
-    : 'inline-flex h-8 max-w-[400px] min-w-0 cursor-pointer items-center gap-1.5 rounded-lg border-0 bg-transparent pr-2 pl-2.5 text-[13px] leading-5 font-normal text-(--dsw-alias-label-secondary) outline-none transition-colors hover:bg-(--dsw-alias-interactive-bg-hover) aria-[expanded=true]:bg-(--dsw-alias-interactive-bg-hover) focus-visible:ring-2 focus-visible:ring-(--dsw-alias-state-business-primary) disabled:cursor-default disabled:text-(--dsw-alias-label-dimmed) data-[selection-focus]:focus-visible:ring-0'
+    ? `inline-flex h-7 max-w-[min(360px,45cqw)] min-w-0 cursor-pointer items-center gap-1 rounded-[var(--dsw-radius-sm)] pr-1.5 pl-2 text-[13px] leading-5 font-normal outline-none transition-colors hover:bg-(--dsw-alias-interactive-bg-hover) aria-[expanded=true]:bg-(--dsw-alias-interactive-bg-hover) focus-visible:ring-2 focus-visible:ring-(--dsw-alias-state-business-primary) disabled:cursor-default disabled:text-(--dsw-alias-label-dimmed) data-[selection-focus]:focus-visible:ring-0 ${surfaceClassName}`
+    : `inline-flex h-8 max-w-[400px] min-w-0 cursor-pointer items-center gap-1.5 rounded-lg pr-2 pl-2.5 text-[13px] leading-5 font-normal outline-none transition-colors hover:bg-(--dsw-alias-interactive-bg-hover) aria-[expanded=true]:bg-(--dsw-alias-interactive-bg-hover) focus-visible:ring-2 focus-visible:ring-(--dsw-alias-state-business-primary) disabled:cursor-default disabled:text-(--dsw-alias-label-dimmed) data-[selection-focus]:focus-visible:ring-0 ${surfaceClassName}`
 
   let itemIndex = 0
   const itemRef = () => {

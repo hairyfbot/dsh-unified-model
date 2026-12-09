@@ -97,6 +97,12 @@ const MODEL_SELECT_DEFAULTS = {
   multiplierRecognizers: { $schema: { default: undefined } },
 
   /**
+   * Visual trigger border style: `'ghost'` for borderless hover pill, or `'outline'` for bordered form controls.
+   * @type {'ghost' | 'outline'}
+   */
+  variant: 'ghost' as const,
+
+  /**
    * Trigger button layout variant: `'button'` for forms and settings, or `'composer'` for the conversation input bar.
    * @type {'button' | 'composer'}
    */

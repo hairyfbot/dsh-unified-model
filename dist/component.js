@@ -2,6 +2,215 @@ import { IconCheckOutlineRegular, IconChevronDownOutlineRegular, IconChevronRigh
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { Fragment, jsx, jsxs } from "react/jsx-runtime";
+//#region src/client/components/pixel-flow.ts
+const FRAME_MS = 1e3 / 30;
+const BAYER_4X4 = [
+	0,
+	8,
+	2,
+	10,
+	12,
+	4,
+	14,
+	6,
+	3,
+	11,
+	1,
+	9,
+	15,
+	7,
+	13,
+	5
+].map((value) => value / 16 - .5);
+const ALPHA_STEPS = [
+	0,
+	.14,
+	.34,
+	.64,
+	.92
+];
+const ALPHA_LEVELS = ALPHA_STEPS.length - 1;
+const SCALE_X = 24;
+const SCALE_Y = 8.5;
+const WARP_AMOUNT = .55;
+const FBM_OCTAVES = 4;
+const CONTRAST = 1.15;
+let colorProbeCanvas = null;
+function parseCssRgb(value) {
+	if (typeof document === "undefined") return null;
+	try {
+		if (colorProbeCanvas === null) {
+			colorProbeCanvas = document.createElement("canvas");
+			colorProbeCanvas.width = 1;
+			colorProbeCanvas.height = 1;
+		}
+		const ctx = colorProbeCanvas.getContext("2d", { willReadFrequently: true });
+		if (ctx === null) return null;
+		ctx.clearRect(0, 0, 1, 1);
+		ctx.fillStyle = "rgba(0, 0, 0, 0)";
+		ctx.fillStyle = value;
+		ctx.fillRect(0, 0, 1, 1);
+		const data = ctx.getImageData(0, 0, 1, 1).data;
+		if (data[3] === 0) return null;
+		return [
+			data[0] ?? 255,
+			data[1] ?? 255,
+			data[2] ?? 255
+		];
+	} catch {
+		return null;
+	}
+}
+function readCssRgb(node, varNames) {
+	if (typeof window === "undefined") return null;
+	try {
+		const computed = window.getComputedStyle(node);
+		for (const name of varNames) {
+			const raw = computed.getPropertyValue(name).trim();
+			if (raw === "") continue;
+			const rgb = parseCssRgb(raw);
+			if (rgb !== null) return rgb;
+		}
+	} catch {
+		return null;
+	}
+	return null;
+}
+function hash2d(x, y, seed) {
+	let h = x * 374761393 + y * 668265263 + seed * 1274126177 | 0;
+	h = Math.imul(h ^ h >>> 13, 1274126177);
+	return ((h ^ h >>> 16) >>> 0) / 4294967295;
+}
+function smoothstep(t) {
+	return t * t * (3 - 2 * t);
+}
+function valueNoise(x, y, seed) {
+	const ix = Math.floor(x);
+	const iy = Math.floor(y);
+	const fx = smoothstep(x - ix);
+	const fy = smoothstep(y - iy);
+	const a = hash2d(ix, iy, seed);
+	const b = hash2d(ix + 1, iy, seed);
+	const c = hash2d(ix, iy + 1, seed);
+	const d = hash2d(ix + 1, iy + 1, seed);
+	return (a + (b - a) * fx) * (1 - fy) + (c + (d - c) * fx) * fy;
+}
+function fbm(x, y, octaves, seed) {
+	let sum = 0;
+	let amp = .5;
+	let freq = 1;
+	for (let i = 0; i < octaves; i += 1) {
+		sum += valueNoise(x * freq, y * freq, seed + i * 17) * amp;
+		amp *= .5;
+		freq *= 2;
+	}
+	return sum;
+}
+/** Mount a Canvas 2D domain-warped fBm Bayer-dithered pixel flow field onto `canvas`. */
+function createPixelFlow(canvas, options = {}) {
+	const ctx = typeof canvas.getContext === "function" ? canvas.getContext("2d", { alpha: true }) : null;
+	if (ctx === null) return null;
+	const cell = Math.max(2, options.cell ?? 5);
+	let width = 0;
+	let height = 0;
+	let imageData = null;
+	let time = 0;
+	let rafId = 0;
+	let lastTimestamp = 0;
+	let tick = 0;
+	let rgb = [
+		255,
+		255,
+		255
+	];
+	let disposed = false;
+	const refreshColor = () => {
+		const next = options.color?.();
+		if (next !== null && next !== void 0) rgb = next;
+	};
+	const measureWidth = () => {
+		const spanWidth = options.span?.();
+		if (spanWidth !== void 0 && spanWidth > 0) return spanWidth;
+		const host = canvas.parentElement;
+		return host ? host.getBoundingClientRect().width : canvas.clientWidth || 1;
+	};
+	const paint = () => {
+		if (disposed || imageData === null) return;
+		const data = imageData.data;
+		const [r, g, b] = rgb;
+		for (let y = 0; y < height; y += 1) {
+			const bayerRow = (y & 3) * 4;
+			for (let x = 0; x < width; x += 1) {
+				const nx = x / SCALE_X;
+				const ny = y / SCALE_Y;
+				const wx = nx + (fbm(nx * 1.1 + 3.1, ny * 1.1, 2, 11) - .5) * WARP_AMOUNT * 2;
+				const wy = ny + (fbm(nx * 1.1, ny * 1.1 + 7.7, 2, 23) - .5) * WARP_AMOUNT * 2;
+				let value = fbm(wx + time * .12, wy - time * .05, FBM_OCTAVES, 5);
+				value = (value - .32) * CONTRAST * 2.4;
+				if (value < 0) value = 0;
+				else if (value > 1) value = 1;
+				const dithered = value * ALPHA_LEVELS + (BAYER_4X4[bayerRow + (x & 3)] ?? 0);
+				const step = dithered < 0 ? 0 : dithered > ALPHA_LEVELS ? ALPHA_LEVELS : Math.floor(dithered);
+				const offset = (y * width + x) * 4;
+				data[offset] = r;
+				data[offset + 1] = g;
+				data[offset + 2] = b;
+				data[offset + 3] = Math.round((ALPHA_STEPS[step] ?? 0) * 255);
+			}
+		}
+		ctx.putImageData(imageData, 0, 0);
+	};
+	const resize = () => {
+		if (disposed) return;
+		const cssWidth = Math.max(cell, measureWidth());
+		const host = canvas.parentElement;
+		const cssHeight = host ? host.getBoundingClientRect().height : canvas.clientHeight;
+		const nextWidth = Math.max(1, Math.ceil(cssWidth / cell));
+		const nextHeight = Math.max(1, Math.ceil((cssHeight || 1) / cell));
+		if (nextWidth === width && nextHeight === height) return;
+		width = nextWidth;
+		height = nextHeight;
+		canvas.width = width;
+		canvas.height = height;
+		canvas.style.width = `${width * cell}px`;
+		canvas.style.height = `${height * cell}px`;
+		imageData = ctx.createImageData(width, height);
+		tick = 0;
+		paint();
+	};
+	const loop = (now) => {
+		if (disposed) return;
+		rafId = requestAnimationFrame(loop);
+		if (now - lastTimestamp < FRAME_MS) return;
+		const dt = lastTimestamp === 0 ? 0 : Math.min(.1, (now - lastTimestamp) / 1e3);
+		lastTimestamp = now;
+		const power = options.power?.() ?? 1;
+		const speed = options.speed?.() ?? 1;
+		time += dt * (.35 + 1.65 * power) * speed;
+		if (tick % 15 === 0) refreshColor();
+		tick += 1;
+		paint();
+	};
+	refreshColor();
+	resize();
+	if (options.reduced?.() ?? false) paint();
+	else if (typeof requestAnimationFrame === "function") rafId = requestAnimationFrame(loop);
+	const observeTarget = canvas.parentElement ?? canvas;
+	const observer = typeof ResizeObserver === "function" ? new ResizeObserver(() => {
+		resize();
+	}) : null;
+	observer?.observe(observeTarget);
+	return {
+		resize,
+		dispose() {
+			disposed = true;
+			if (rafId !== 0 && typeof cancelAnimationFrame === "function") cancelAnimationFrame(rafId);
+			rafId = 0;
+			observer?.disconnect();
+		}
+	};
+}
+//#endregion
 //#region src/utils/slider-config.ts
 const DEFAULT_GRADIENT_COLORS = [
 	"#4c6ef5",
@@ -128,6 +337,42 @@ function shouldShowTickLabel(mode, index, count, activeIndex) {
 }
 //#endregion
 //#region src/client/components/reasoning-slider.tsx
+function PixelFlowCanvas({ trackRef, cell, power, speed }) {
+	const canvasRef = useRef(null);
+	const liveRef = useRef({
+		power,
+		speed
+	});
+	liveRef.current = {
+		power,
+		speed
+	};
+	useEffect(() => {
+		const canvas = canvasRef.current;
+		if (canvas === null) return void 0;
+		const reduced = typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+		const field = createPixelFlow(canvas, {
+			cell,
+			color: () => readCssRgb(canvas, ["--dsh-um-effect"]) ?? [
+				255,
+				255,
+				255
+			],
+			span: () => trackRef.current?.getBoundingClientRect().width ?? 0,
+			power: () => liveRef.current.power,
+			speed: () => liveRef.current.speed,
+			reduced: () => reduced
+		});
+		return () => {
+			field?.dispose();
+		};
+	}, [trackRef, cell]);
+	return /* @__PURE__ */ jsx("canvas", {
+		ref: canvasRef,
+		"aria-hidden": "true",
+		className: "dsh-um-pixel-flow pointer-events-none absolute top-0 left-0 block rounded-[inherit]"
+	});
+}
 /** Inline discrete slider for selecting a model's reasoning effort level. */
 function ReasoningSlider({ label, options, value, disabled = false, config, onCommit }) {
 	const count = options.length;
@@ -220,8 +465,8 @@ function ReasoningSlider({ label, options, value, disabled = false, config, onCo
 		event.stopPropagation();
 		scheduleKeyboardCommit(next);
 	};
-	const trackHeightClass = config.variant === "block" ? "h-[22px] rounded-[6px]" : config.variant === "pill" ? "h-3 rounded-full" : "h-1.5 rounded-full";
-	const thumbSizePx = config.variant === "block" ? config.thumbSize === "large" ? 14 : 10 : config.thumbSize === "large" ? 18 : 14;
+	const trackHeightClass = config.variant === "block" ? "h-6 rounded-[6px]" : config.variant === "pill" ? "h-6 rounded-full" : "h-1.5 rounded-full";
+	const thumbSizePx = config.variant === "block" ? config.thumbSize === "large" ? 14 : 10 : config.variant === "pill" ? config.thumbSize === "large" ? 20 : 18 : config.thumbSize === "large" ? 18 : 14;
 	const thumbRadiusClass = config.thumbShape === "rounded" ? "rounded-[4px]" : "rounded-full";
 	const fillStyle = {
 		width: `${(visualRatio * 100).toFixed(2)}%`,
@@ -231,12 +476,13 @@ function ReasoningSlider({ label, options, value, disabled = false, config, onCo
 	const thumbStyle = {
 		left: `${(visualRatio * 100).toFixed(2)}%`,
 		width: `${thumbSizePx}px`,
-		height: config.variant === "block" ? "16px" : `${thumbSizePx}px`,
+		height: config.variant === "block" ? "18px" : `${thumbSizePx}px`,
 		background: "var(--dsh-um-thumb)",
 		borderColor: "var(--dsh-um-thumb-border)",
 		transition: trailTransition === "none" ? "none" : `left ${trailTransition}`
 	};
-	const effectOverlayClass = effectActive && config.effect === "flow" ? "dsh-um-fx-flow" : null;
+	const usePixelFlow = effectActive && config.effect === "flow";
+	const pixelFlowCell = config.variant === "compact" ? 3 : 4;
 	return /* @__PURE__ */ jsxs("div", {
 		className: "flex flex-col gap-1.5 px-2 pt-1.5 pb-2 select-none",
 		style: styleVars,
@@ -278,9 +524,14 @@ function ReasoningSlider({ label, options, value, disabled = false, config, onCo
 					className: `relative w-full overflow-hidden ${trackHeightClass}`,
 					style: { background: "var(--dsh-um-track)" },
 					children: [/* @__PURE__ */ jsx("div", {
-						className: `relative h-full ${effectActive && config.effect === "gradient" ? `dsh-um-fx-gradient${config.effectOptions.gradientReverse ? " dsh-um-fx-gradient-reverse" : ""}` : ""}`,
+						className: `relative h-full overflow-hidden ${effectActive && config.effect === "gradient" ? `dsh-um-fx-gradient${config.effectOptions.gradientReverse ? " dsh-um-fx-gradient-reverse" : ""}` : ""}`,
 						style: fillStyle,
-						children: effectOverlayClass !== null && /* @__PURE__ */ jsx("span", { className: `pointer-events-none absolute inset-0 ${effectOverlayClass}` })
+						children: usePixelFlow && /* @__PURE__ */ jsx(PixelFlowCanvas, {
+							trackRef,
+							cell: pixelFlowCell,
+							power: visualRatio,
+							speed: config.effectOptions.speed
+						})
 					}), count > 1 && options.map((option, index) => {
 						return /* @__PURE__ */ jsx("span", {
 							className: "pointer-events-none absolute top-1/2 size-1 -translate-x-1/2 -translate-y-1/2 rounded-full transition-opacity duration-150",
@@ -1254,7 +1505,7 @@ function orderModelProviders(groups) {
 	return [...groups].sort((left, right) => (left.id === "deepseek-account" ? 0 : left.id === "deepseek-official" ? 1 : 2) - (right.id === "deepseek-account" ? 0 : right.id === "deepseek-official" ? 1 : 2));
 }
 /** Unified model-first selector with 3-level navigation, variant tags, billing multipliers, and optional reasoning slider. */
-function ModelSelect({ default: useDefaultModel = false, catalog: catalogProp, value: valueProp, pending: pendingProp = null, disabled = false, loading: loadingProp = false, error: errorProp = null, onReload: onReloadProp, onChange: onChangeProp, showGroup = true, showLabels = false, showRatio = true, metadata: metadataProp, reasoningSlider = false, labelRecognizers, multiplierRecognizers, triggerVariant = "button", locale: localeProp = "auto", className }) {
+function ModelSelect({ default: useDefaultModel = false, catalog: catalogProp, value: valueProp, pending: pendingProp = null, disabled = false, loading: loadingProp = false, error: errorProp = null, onReload: onReloadProp, onChange: onChangeProp, showGroup = true, showLabels = false, showRatio = true, metadata: metadataProp, reasoningSlider = false, labelRecognizers, multiplierRecognizers, variant = "ghost", triggerVariant = "button", locale: localeProp = "auto", className }) {
 	const resolvedLocale = detectLocale(localeProp);
 	const isZh = resolvedLocale === "zh";
 	const t = (key, params) => translate(resolvedLocale, key, params);
@@ -1698,7 +1949,8 @@ function ModelSelect({ default: useDefaultModel = false, catalog: catalogProp, v
 		tone: currentVariant.model.badge.tone
 	} : void 0;
 	const rootModelDisplay = currentVariant === void 0 ? modelLabel : `${currentDisplay?.displayName ?? currentVariant.parsed.baseName} @ ${currentVariant.provider.displayName}`;
-	const triggerClassName = triggerVariant === "composer" ? "inline-flex h-7 max-w-[min(360px,45cqw)] min-w-0 cursor-pointer items-center gap-1 rounded-[var(--dsw-radius-sm)] border-0 bg-transparent pr-1.5 pl-2 text-[13px] leading-5 font-normal text-(--dsw-alias-label-secondary) outline-none transition-colors hover:bg-(--dsw-alias-interactive-bg-hover) aria-[expanded=true]:bg-(--dsw-alias-interactive-bg-hover) focus-visible:ring-2 focus-visible:ring-(--dsw-alias-state-business-primary) disabled:cursor-default disabled:text-(--dsw-alias-label-dimmed) data-[selection-focus]:focus-visible:ring-0" : "inline-flex h-8 max-w-[400px] min-w-0 cursor-pointer items-center gap-1.5 rounded-lg border-0 bg-transparent pr-2 pl-2.5 text-[13px] leading-5 font-normal text-(--dsw-alias-label-secondary) outline-none transition-colors hover:bg-(--dsw-alias-interactive-bg-hover) aria-[expanded=true]:bg-(--dsw-alias-interactive-bg-hover) focus-visible:ring-2 focus-visible:ring-(--dsw-alias-state-business-primary) disabled:cursor-default disabled:text-(--dsw-alias-label-dimmed) data-[selection-focus]:focus-visible:ring-0";
+	const surfaceClassName = variant === "outline" ? "border border-solid border-(--dsw-alias-border-l3) bg-(--dsw-alias-bg-layer-2) text-(--dsw-alias-label-primary)" : "border-0 bg-transparent text-(--dsw-alias-label-secondary)";
+	const triggerClassName = triggerVariant === "composer" ? `inline-flex h-7 max-w-[min(360px,45cqw)] min-w-0 cursor-pointer items-center gap-1 rounded-[var(--dsw-radius-sm)] pr-1.5 pl-2 text-[13px] leading-5 font-normal outline-none transition-colors hover:bg-(--dsw-alias-interactive-bg-hover) aria-[expanded=true]:bg-(--dsw-alias-interactive-bg-hover) focus-visible:ring-2 focus-visible:ring-(--dsw-alias-state-business-primary) disabled:cursor-default disabled:text-(--dsw-alias-label-dimmed) data-[selection-focus]:focus-visible:ring-0 ${surfaceClassName}` : `inline-flex h-8 max-w-[400px] min-w-0 cursor-pointer items-center gap-1.5 rounded-lg pr-2 pl-2.5 text-[13px] leading-5 font-normal outline-none transition-colors hover:bg-(--dsw-alias-interactive-bg-hover) aria-[expanded=true]:bg-(--dsw-alias-interactive-bg-hover) focus-visible:ring-2 focus-visible:ring-(--dsw-alias-state-business-primary) disabled:cursor-default disabled:text-(--dsw-alias-label-dimmed) data-[selection-focus]:focus-visible:ring-0 ${surfaceClassName}`;
 	let itemIndex = 0;
 	const itemRef = () => {
 		const at = itemIndex++;

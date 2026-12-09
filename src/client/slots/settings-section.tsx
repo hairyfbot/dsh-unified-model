@@ -57,7 +57,7 @@ export function UnifiedModelSettingsSection({ embedded = false }: { readonly emb
   const t = (key: UnifiedLocaleKey): string => translate(locale, key)
   const prefs = useUnifiedModelPreferences()
   const resolved = resolveSliderConfig(prefs.slider)
-  const [previewEffort, setPreviewEffort] = useState<string | undefined>('high')
+  const [previewEffort, setPreviewEffort] = useState<string | undefined>('xhigh')
 
   const patchSlider = (patch: Partial<ReasoningSliderConfig>): void => {
     updatePreferences(current => ({

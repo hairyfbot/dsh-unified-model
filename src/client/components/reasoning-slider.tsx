@@ -1,12 +1,58 @@
-import type { CSSProperties, KeyboardEvent, PointerEvent, ReactNode } from 'react'
+import type { CSSProperties, KeyboardEvent, PointerEvent, ReactNode, RefObject } from 'react'
 import type { ResolvedReasoningSliderConfig } from '@/utils/slider-config'
 import { useEffect, useRef, useState } from 'react'
+import { createPixelFlow, readCssRgb } from '@/client/components/pixel-flow'
 import {
   DEFAULT_GRADIENT_COLORS,
   indexForRatio,
   ratioForIndex,
   shouldShowTickLabel,
 } from '@/utils/slider-config'
+
+function PixelFlowCanvas({
+  trackRef,
+  cell,
+  power,
+  speed,
+}: {
+  readonly trackRef: RefObject<HTMLDivElement | null>
+  readonly cell: number
+  readonly power: number
+  readonly speed: number
+}): ReactNode {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null)
+  const liveRef = useRef({ power, speed })
+  liveRef.current = { power, speed }
+
+  // keep:effect Drive the Canvas 2D domain-warped pixel flow field while active.
+  useEffect(() => {
+    const canvas = canvasRef.current
+    if (canvas === null)
+      return undefined
+    const reduced = typeof window !== 'undefined'
+      && typeof window.matchMedia === 'function'
+      && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    const field = createPixelFlow(canvas, {
+      cell,
+      color: () => readCssRgb(canvas, ['--dsh-um-effect']) ?? [255, 255, 255],
+      span: () => trackRef.current?.getBoundingClientRect().width ?? 0,
+      power: () => liveRef.current.power,
+      speed: () => liveRef.current.speed,
+      reduced: () => reduced,
+    })
+    return () => {
+      field?.dispose()
+    }
+  }, [trackRef, cell])
+
+  return (
+    <canvas
+      ref={canvasRef}
+      aria-hidden="true"
+      className="dsh-um-pixel-flow pointer-events-none absolute top-0 left-0 block rounded-[inherit]"
+    />
+  )
+}
 
 /** Discrete option item rendered on `<ReasoningSlider />`. */
 export interface ReasoningSliderOption {
@@ -181,14 +227,16 @@ export function ReasoningSlider({
   }
 
   const trackHeightClass = config.variant === 'block'
-    ? 'h-[22px] rounded-[6px]'
+    ? 'h-6 rounded-[6px]'
     : config.variant === 'pill'
-      ? 'h-3 rounded-full'
+      ? 'h-6 rounded-full'
       : 'h-1.5 rounded-full'
 
   const thumbSizePx = config.variant === 'block'
     ? (config.thumbSize === 'large' ? 14 : 10)
-    : (config.thumbSize === 'large' ? 18 : 14)
+    : config.variant === 'pill'
+      ? (config.thumbSize === 'large' ? 20 : 18)
+      : (config.thumbSize === 'large' ? 18 : 14)
 
   const thumbRadiusClass = config.thumbShape === 'rounded'
     ? 'rounded-[4px]'
@@ -205,15 +253,14 @@ export function ReasoningSlider({
   const thumbStyle: CSSProperties = {
     left: `${(visualRatio * 100).toFixed(2)}%`,
     width: `${thumbSizePx}px`,
-    height: config.variant === 'block' ? '16px' : `${thumbSizePx}px`,
+    height: config.variant === 'block' ? '18px' : `${thumbSizePx}px`,
     background: 'var(--dsh-um-thumb)',
     borderColor: 'var(--dsh-um-thumb-border)',
     transition: trailTransition === 'none' ? 'none' : `left ${trailTransition}`,
   }
 
-  const effectOverlayClass = effectActive && config.effect === 'flow'
-    ? 'dsh-um-fx-flow'
-    : null
+  const usePixelFlow = effectActive && config.effect === 'flow'
+  const pixelFlowCell = config.variant === 'compact' ? 3 : 4
 
   return (
     <div
@@ -252,11 +299,16 @@ export function ReasoningSlider({
           style={{ background: 'var(--dsh-um-track)' }}
         >
           <div
-            className={`relative h-full ${effectActive && config.effect === 'gradient' ? `dsh-um-fx-gradient${config.effectOptions.gradientReverse ? ' dsh-um-fx-gradient-reverse' : ''}` : ''}`}
+            className={`relative h-full overflow-hidden ${effectActive && config.effect === 'gradient' ? `dsh-um-fx-gradient${config.effectOptions.gradientReverse ? ' dsh-um-fx-gradient-reverse' : ''}` : ''}`}
             style={fillStyle}
           >
-            {effectOverlayClass !== null && (
-              <span className={`pointer-events-none absolute inset-0 ${effectOverlayClass}`} />
+            {usePixelFlow && (
+              <PixelFlowCanvas
+                trackRef={trackRef}
+                cell={pixelFlowCell}
+                power={visualRatio}
+                speed={config.effectOptions.speed}
+              />
             )}
           </div>
           {count > 1 && options.map((option, index) => {

@@ -9,6 +9,10 @@
   }
 }
 
+.dsh-um-pixel-flow {
+  image-rendering: pixelated;
+}
+
 .dsh-um-fx-flow {
   background-image: linear-gradient(
     90deg,
