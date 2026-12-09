@@ -64,6 +64,18 @@ pnpm add dsh-unified-model dsh-taiwind
       name: dsh-taiwind
 ```
 
+在插件的 `package.json` 中声明 `dsh.client.inject` 并在打包配置中将 `dsh-unified-model` 设为 external（无需内联打包，运行时直接复用 DSH 模块表）：
+
+```json
+{
+  "dsh": {
+    "client": {
+      "inject": ["dsh-unified-model"]
+    }
+  }
+}
+```
+
 ## 使用 `<ModelSelect />`
 
 ### 受控模式

@@ -64,6 +64,18 @@ Add to your plugin's `cordis.patch.yml`:
       name: dsh-taiwind
 ```
 
+Declare `dsh-unified-model` in `dsh.client.inject` in your `package.json` and mark it external in your bundler config (do not inline it — DSH resolves it directly from the shared client module table):
+
+```json
+{
+  "dsh": {
+    "client": {
+      "inject": ["dsh-unified-model"]
+    }
+  }
+}
+```
+
 ## Usage (`<ModelSelect />`)
 
 ### Controlled mode

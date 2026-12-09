@@ -14,6 +14,8 @@ import { getPreferences, subscribePreferences } from '@/client/preferences'
 import { ComposerModelSeat } from '@/client/slots/composer-model'
 import { UnifiedModelSettingsSection } from '@/client/slots/settings-section'
 
+export * from '@/component'
+
 interface ModelDirectoriesLike {
   directoryFor: (sessionId: SessionId) => {
     readonly store: SnapshotStore<SessionModelDirectoryState>
