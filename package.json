@@ -119,9 +119,7 @@
     }
   },
   "dependencies": {
-    "dsh-h3": "^0.2.3",
-    "dsh-taiwind": "^0.3.9",
-    "h3": "^2.0.8"
+    "dsh-taiwind": "^0.3.9"
   },
   "devDependencies": {
     "@antfu/eslint-config": "^9.1.0",
@@ -129,7 +127,7 @@
     "@deepseek-ai/cordis": "4.2.0-alpha.3",
     "@deepseek-ai/dsh-agent": "^0.2.3-alpha.4",
     "@deepseek-ai/dsh-agent-default-model": "^0.2.3-alpha.4",
-    "@deepseek-ai/dsh-agent-team": "0.2.3-alpha.4",
+    "@deepseek-ai/dsh-agent-team": "^0.2.3-alpha.4",
     "@deepseek-ai/dsh-api-session-controller": "^0.2.3-alpha.4",
     "@deepseek-ai/dsh-api-settings-controller": "0.2.3-alpha.4",
     "@deepseek-ai/dsh-client-connection": "^0.2.3-alpha.4",

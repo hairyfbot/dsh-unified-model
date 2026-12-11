@@ -11,15 +11,9 @@ importers:
       '@deepseek-ai/dsh':
         specifier: '>=0.2.3-alpha.3'
         version: 0.2.3-alpha.4(aa8310af326b7ad7b2f8be3c9a71ca93)
-      dsh-h3:
-        specifier: ^0.2.3
-        version: 0.2.3(@deepseek-ai/cordis@4.2.0-alpha.3)(@deepseek-ai/dsh-host-webserver@0.2.3-alpha.4(@deepseek-ai/cordis@4.2.0-alpha.3))(@genapi/shared@4.1.4)(typescript@6.0.3)
       dsh-taiwind:
         specifier: ^0.3.9
         version: 0.3.9
-      h3:
-        specifier: ^2.0.8
-        version: 2.0.8
     devDependencies:
       '@antfu/eslint-config':
         specifier: ^9.1.0
@@ -37,7 +31,7 @@ importers:
         specifier: ^0.2.3-alpha.4
         version: 0.2.3-alpha.4(70ac86f74fa44f5f2c3f2f17fb5b9fa7)
       '@deepseek-ai/dsh-agent-team':
-        specifier: 0.2.3-alpha.4
+        specifier: ^0.2.3-alpha.4
         version: 0.2.3-alpha.4(e543ad45f16ad415a89fb63d0d090e38)
       '@deepseek-ai/dsh-api-session-controller':
         specifier: ^0.2.3-alpha.4
@@ -3776,9 +3770,6 @@ packages:
     resolution: {integrity: sha512-+CNAzxglkrpNf/kKywqQfk74QjtceuOE7Qm+AF8miRvPF/wmmK5+OJOgVh3AVTT3RP2mH3+FOaxlE5v72owk0A==}
     engines: {node: ^20.19.0 || ^22.13.0 || >=24}
 
-  '@genapi/shared@4.1.4':
-    resolution: {integrity: sha512-Onc5EL9KAlje6mmi/CIP5K33P24IQ3JoTCddwfORVyrOpJJCoTZPC+0x7GF5AWVJpVNDnaoQD32mLdMzKpRanQ==}
-
   '@google/genai@3.6.1':
     resolution: {integrity: sha512-DQIkZkl+VoZc+RUSaJ41vRuywjQDpP0t/oUf5/ddQhNW6JsPjVULW2EgHmuJ1mrr6ACtrmUdPlqtNXF1yfKySg==}
     engines: {node: '>=22.0.0'}
@@ -5375,19 +5366,6 @@ packages:
     resolution: {integrity: sha512-nI4U3TottKAcAD9LLud4Cb7b2QztQMUEfHbvhTH09bqXTxnSie8WnjPALV/WMCrJZ6UV/qHJ6L03OqO3LcdYZw==}
     engines: {node: '>=12'}
 
-  dsh-h3@0.2.3:
-    resolution: {integrity: sha512-nkYZ98vx45uJd2YNgDWjDfcLPdYJrsBuy65A0H12uigJyCLkCRsKhjtwX7C/3kesmdnKvvb36jStG8a1mU/Xzg==}
-    peerDependencies:
-      '@deepseek-ai/cordis': ^4.0.4
-      '@deepseek-ai/dsh-host-webserver': ^0.2.0-rc.2
-      '@genapi/shared': ^4.1.4
-      typescript: ^5.8.3 || ^6.0.3
-    peerDependenciesMeta:
-      '@genapi/shared':
-        optional: true
-      typescript:
-        optional: true
-
   dsh-taiwind@0.3.9:
     resolution: {integrity: sha512-TiXStwK55zlFkoNbG8TBrhfmrC4cKzJFJ+fnOpAVelWgOYdf7pVTNHrS+dODFvx+BK5AfdwBwbT0aWLUs5BOYg==}
     engines: {dsh: '>=0.2.3-alpha.3', node: '>=22.18.0'}
@@ -5838,19 +5816,6 @@ packages:
 
   graceful-fs@4.2.11:
     resolution: {integrity: sha512-RbJ5/jmFcNNCcDV5o9eTnBLJ/HszWV0P73bc+Ff4nS/rJj+YaS6IGyiOL0VoBYX+l1Wrl3k63h/KrH+nhJ0XvQ==}
-
-  h3@2.0.8:
-    resolution: {integrity: sha512-ENuKlF9kC6E6PrvY1PUyE0qkrnnPTIt2/v48uyEEfTVfgoiqBCE0uwwf++2XrWwT1gxjQBDLQ8PAsmZVniKvTw==}
-    engines: {node: '>=20.19.0'}
-    hasBin: true
-    peerDependencies:
-      crossws: ^0.4.12
-      ocache: '>=0.3.0'
-    peerDependenciesMeta:
-      crossws:
-        optional: true
-      ocache:
-        optional: true
 
   hookable@6.1.1:
     resolution: {integrity: sha512-U9LYDy1CwhMCnprUfeAZWZGByVbhd54hwepegYTK7Pi5NvqEj63ifz5z+xukznehT7i6NIZRu89Ay1AZmRsLEQ==}
@@ -6768,10 +6733,6 @@ packages:
     engines: {node: ^20.19.0 || >=22.12.0}
     hasBin: true
 
-  rou3@1.0.0:
-    resolution: {integrity: sha512-ySeaQkSrua+ut9g+65I7FHqOFBaY8tV0FmccXItoq0q21se32Q3u4YiW7/RqXSosWgYJaaKwRHXy3BST9PeCNQ==}
-    engines: {node: '>=20.19.0'}
-
   rrule@2.8.1:
     resolution: {integrity: sha512-hM3dHSBMeaJ0Ktp7W38BJZ7O1zOgaFEsn41PDk+yHoEtfLV+PoJt9E9xAlZiWgf/iqEqionN0ebHFZIDAp+iGw==}
 
@@ -6900,11 +6861,6 @@ packages:
 
   spdx-license-ids@3.0.21:
     resolution: {integrity: sha512-Bvg/8F5XephndSK3JffaRqdT+gyhfqIPwDHpX80tJrF8QQRYMo8sNMeaZ2Dp5+jhwKnUmIOyFFQfHRkjJm5nXg==}
-
-  srvx@1.0.8:
-    resolution: {integrity: sha512-ngFS/J6St4PJfHRHGjr78xkPPtbyXtdMOLNE4x/XZunEK3OhV7aGUWMHf9WTUEy6wm1U0W4okkd82ZFFWRVQTw==}
-    engines: {node: '>=20.16.0'}
-    hasBin: true
 
   ssh-config@5.3.0:
     resolution: {integrity: sha512-JIsoWax2CAJraGLvhXa4e9zfh+/KzoL6SKxjupQywLjGpuigYsZ+5OVmfZo1mBslxehA8kHWwFQ38eotFoLj6Q==}
@@ -12371,11 +12327,6 @@ snapshots:
       '@eslint/core': 1.2.1
       levn: 0.4.1
 
-  '@genapi/shared@4.1.4':
-    dependencies:
-      ofetch: 1.5.1
-    optional: true
-
   '@google/genai@3.6.1':
     dependencies:
       google-auth-library: 10.9.1
@@ -13701,18 +13652,6 @@ snapshots:
 
   dotenv@17.4.2: {}
 
-  dsh-h3@0.2.3(@deepseek-ai/cordis@4.2.0-alpha.3)(@deepseek-ai/dsh-host-webserver@0.2.3-alpha.4(@deepseek-ai/cordis@4.2.0-alpha.3))(@genapi/shared@4.1.4)(typescript@6.0.3):
-    dependencies:
-      '@deepseek-ai/cordis': 4.2.0-alpha.3(@deepseek-ai/cordis-plugin-include@1.2.0-alpha.3)(@deepseek-ai/cordis-plugin-loader@1.2.0-alpha.3)
-      '@deepseek-ai/dsh-host-webserver': 0.2.3-alpha.4(@deepseek-ai/cordis@4.2.0-alpha.3)
-      h3: 2.0.8
-    optionalDependencies:
-      '@genapi/shared': 4.1.4
-      typescript: 6.0.3
-    transitivePeerDependencies:
-      - crossws
-      - ocache
-
   dsh-taiwind@0.3.9:
     dependencies:
       '@tailwindcss/oxide': 4.3.3
@@ -14247,11 +14186,6 @@ snapshots:
       type-fest: 4.41.0
 
   graceful-fs@4.2.11: {}
-
-  h3@2.0.8:
-    dependencies:
-      rou3: 1.0.0
-      srvx: 1.0.8
 
   hookable@6.1.1: {}
 
@@ -15288,8 +15222,6 @@ snapshots:
       '@rolldown/binding-win32-arm64-msvc': 1.2.0
       '@rolldown/binding-win32-x64-msvc': 1.2.0
 
-  rou3@1.0.0: {}
-
   rrule@2.8.1:
     dependencies:
       tslib: 2.8.1
@@ -15439,8 +15371,6 @@ snapshots:
       spdx-license-ids: 3.0.21
 
   spdx-license-ids@3.0.21: {}
-
-  srvx@1.0.8: {}
 
   ssh-config@5.3.0: {}
 
