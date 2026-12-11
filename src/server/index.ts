@@ -3,6 +3,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import type { ModelSelection } from '@deepseek-ai/dsh-agent'
 import type {} from '@deepseek-ai/dsh-agent-default-model'
 import type {} from '@deepseek-ai/dsh-api-session-controller'
+import type {} from '@deepseek-ai/dsh-api-settings-controller'
 import type { PeerAdmission } from '@deepseek-ai/dsh-client-connection'
 import type {} from '@deepseek-ai/dsh-llm'
 import type { H3Event } from 'h3'
@@ -52,10 +53,10 @@ export const server = defineWebServer<ServerOptions>((app) => {
 
   app.get('/api/unified-model/catalog', defineHandler(async () => {
     const ctx = getServerContext<Context>(server)
-    const controller = ctx.get('sessionController') as Context['sessionController'] | undefined
+    const controller = ctx.get('modelController') as Context['modelController'] | undefined
     if (!controller)
-      throw new HTTPError({ status: 503, message: 'session_controller_unavailable' })
-    return controller.modelCatalog()
+      throw new HTTPError({ status: 503, message: 'model_controller_unavailable' })
+    return controller.catalog()
   }))
 
   app.get('/api/unified-model/metadata', defineHandler(async () => {

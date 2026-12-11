@@ -258,12 +258,12 @@ const authorize = defineHandler(async (event) => {
 const server = defineWebServer((app) => {
 	app.use("/api/unified-model/**", authorize);
 	app.get("/api/unified-model/catalog", defineHandler(async () => {
-		const controller = getServerContext(server).get("sessionController");
+		const controller = getServerContext(server).get("modelController");
 		if (!controller) throw new HTTPError({
 			status: 503,
-			message: "session_controller_unavailable"
+			message: "model_controller_unavailable"
 		});
-		return controller.modelCatalog();
+		return controller.catalog();
 	}));
 	app.get("/api/unified-model/metadata", defineHandler(async () => {
 		return { models: await getPiAiModelMetadata() };
